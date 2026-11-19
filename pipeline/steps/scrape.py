@@ -11,7 +11,7 @@ from dataclasses import asdict, astuple
 from pipeline.runner import StepContext, StepResult, delete_source_projections, print_table, timestamp, utc_now
 from pipeline.sources import SOURCE_NAMES, load_source
 from pipeline.sources.base import Projection, ProjectionSource
-from pipeline.sources.verify import Check, SourceReport, display_name, verify_source
+from pipeline.sources.verify import NFL_TEAMS, Check, SourceReport, display_name, verify_source
 
 NAME = "scrape"
 MIN_SOURCES = 3  # a full run needs this many usable sources, Sleeper among them
@@ -120,8 +120,17 @@ def scrape_source(
         previous_rows,
         source.positions,
         has_week_stamp=source.has_week_stamp,
+        teams_playing=count_teams_playing(ctx.db("league"), season, week),
     )
     return rows, report, elapsed_s
+
+
+def count_teams_playing(conn: sqlite3.Connection, season: int, week: int) -> int:
+    """NFL teams not on bye this week; a source lists fewer players in a week with byes."""
+    (byes,) = conn.execute(
+        "SELECT COUNT(*) FROM nfl_schedules WHERE season = ? AND week = ? AND is_bye = 1", (season, week)
+    ).fetchone()
+    return NFL_TEAMS - byes
 
 
 def insert_projections(conn: sqlite3.Connection, rows: list[Projection]) -> None:

@@ -22,8 +22,10 @@ POSITION_MISMATCH_FAIL = 0.02
 POSITION_MISMATCH_WARN = 0.005
 DUPLICATE_POSITIONS_FAIL = 2
 # Sleeper lists over 100 tight ends and FantasySharks over 60 quarterbacks in an ordinary week, so the
-# upper bounds sit above the design doc's QB 50, RB 130, WR 170, TE 90.
+# upper bounds sit above the design doc's QB 50, RB 130, WR 170, TE 90. The lower bounds are for a full
+# slate of 32 teams and shrink in proportion when teams are on bye.
 COUNT_RANGES = {"QB": (20, 80), "RB": (40, 150), "WR": (50, 200), "TE": (20, 130), "K": (15, 40), "DEF": (20, 36)}
+NFL_TEAMS = 32
 # A low r is the sources disagreeing on players, which the model wants, so it only warns; a median difference
 # over 4 points is a different scale (wrong scoring, wrong column) and fails.
 MIN_CORRELATION = 0.85
@@ -59,12 +61,13 @@ def verify_source(
     previous_rows: list[Projection],
     positions: frozenset[str],
     has_week_stamp: bool = True,
+    teams_playing: int = NFL_TEAMS,
 ) -> SourceReport:
     """`sleeper_players` are nfl_players rows; `sleeper_rows` Sleeper's projections for the week, empty if unknown."""
     checks = [
         position_agreement(rows, sleeper_players),
         duplicate_positions(rows),
-        position_counts(rows, positions),
+        position_counts(rows, positions, teams_playing),
         value_agreement(rows, sleeper_rows),
         team_codes(rows),
         week_stamp(rows, week, has_week_stamp),
@@ -142,13 +145,14 @@ def duplicate_positions(rows: list[Projection]) -> Check:
     return Check("duplicate_positions", status, with_examples(detail, duplicates))
 
 
-def position_counts(rows: list[Projection], positions: frozenset[str]) -> Check:
+def position_counts(rows: list[Projection], positions: frozenset[str], teams_playing: int = NFL_TEAMS) -> Check:
     """Rows per position inside a plausible range; positions the source never provides are not counted."""
     counts = Counter(row.position for row in rows)
     counted = [position for position in POSITION_ORDER if position in positions]
     breaches = []
     for position in counted:
-        low, high = COUNT_RANGES[position]
+        full_slate_low, high = COUNT_RANGES[position]
+        low = full_slate_low * teams_playing // NFL_TEAMS
         if not low <= counts[position] <= high:
             breaches.append(f"{position} {counts[position]} (expected {low}-{high})")
 

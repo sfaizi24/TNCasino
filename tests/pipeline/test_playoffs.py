@@ -158,7 +158,7 @@ def failing(monkeypatch) -> set[tuple[str, int]]:
     """(website, week) pairs whose rows fail their checks; every other scrape passes."""
     failing = set()
 
-    def verify_source(rows, week, *references, has_week_stamp=True):
+    def verify_source(rows, week, *references, has_week_stamp=True, teams_playing=32):
         website = rows[0].source
         status = "fail" if (website, week) in failing else "ok"
         return SourceReport(website, status, [Check("value_agreement", status, "QB points disagree")], len(rows))

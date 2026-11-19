@@ -70,6 +70,7 @@ def settings(tmp_path, payload, fixture_rows):
         "(player_id TEXT, first_name TEXT, last_name TEXT, position TEXT, team TEXT, fantasy_positions TEXT)"
     )
     league.executemany("INSERT INTO nfl_players VALUES (?, ?, ?, ?, ?, NULL)", players)
+    league.execute("CREATE TABLE nfl_schedules (season INTEGER, week INTEGER, team TEXT, is_bye INTEGER)")
     league.execute("CREATE TABLE player_stats (season TEXT, week INTEGER, player_id TEXT, pts_ppr REAL)")
     league.executemany(
         "INSERT INTO player_stats VALUES (?, ?, ?, ?)", [(2025, week, "4984", 21.5) for week in PLAYED_WEEKS]

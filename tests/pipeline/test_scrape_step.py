@@ -61,6 +61,7 @@ def settings(tmp_path, payload):
     conn = connect(settings, "league")
     conn.execute("CREATE TABLE nfl_players (player_id TEXT, first_name TEXT, last_name TEXT, position TEXT, team TEXT)")
     conn.executemany("INSERT INTO nfl_players VALUES (?, ?, ?, ?, ?)", players)
+    conn.execute("CREATE TABLE nfl_schedules (season INTEGER, week INTEGER, team TEXT, is_bye INTEGER)")
     conn.commit()
     conn.close()
     return settings
@@ -182,6 +183,20 @@ def test_failing_source_is_dropped_and_its_stale_rows_deleted(settings, sources,
     assert entries_by_source(result)["espn.com"]["status"] == "fail"
     assert (result.summary["n_ok_sources"], result.summary["dropped"]) == (len(WEBSITES) - 1, ["espn.com"])
     assert result.warnings == ["dropped espn.com (position_counts)"]
+
+
+def test_byes_in_the_schedule_lower_the_position_floors(settings, sources, fixture_rows):
+    running_backs = [row for row in fixture_rows if row.position == "RB"][:35]
+    sources["espn"].rows = [row for row in fixture_rows if row.position != "RB"] + running_backs
+    conn = connect(settings, "league")
+    byes = ["BUF", "DAL", "DET", "KC", "PHI", "SF"]
+    conn.executemany("INSERT INTO nfl_schedules VALUES (2026, 4, ?, 1)", [(team,) for team in byes])
+    conn.commit()
+    conn.close()
+
+    result = run_scrape(settings)
+
+    assert checks_by_name(entries_by_source(result)["espn.com"])["position_counts"]["status"] == "ok"
 
 
 def test_fetch_that_raises_fails_only_its_own_source(settings, sources):

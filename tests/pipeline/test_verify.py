@@ -219,6 +219,23 @@ def test_missing_defenses_fail_a_source_that_provides_them(clean_rows):
     assert check == Check("position_counts", "fail", "outside the expected range: DEF 0 (expected 20-36)")
 
 
+def test_byes_lower_the_floors_in_proportion(clean_rows):
+    running_backs = [row for row in clean_rows if row.position == "RB"][:35]
+    rows = [row for row in clean_rows if row.position != "RB"] + running_backs
+
+    assert position_counts(rows, POSITIONS).status == "fail"
+    assert position_counts(rows, POSITIONS, teams_playing=26).status == "ok"
+
+
+def test_a_truncated_list_still_fails_in_a_week_with_byes(clean_rows):
+    receivers = [row for row in clean_rows if row.position == "WR"][:20]
+    rows = [row for row in clean_rows if row.position != "WR"] + receivers
+
+    check = position_counts(rows, POSITIONS, teams_playing=26)
+
+    assert check == Check("position_counts", "fail", "outside the expected range: WR 20 (expected 40-200)")
+
+
 def test_empty_source_fails(sleeper_players, sleeper_rows):
     report = verify([], sleeper_players, sleeper_rows)
 
