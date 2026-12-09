@@ -35,6 +35,7 @@ TABLES = [
     ("odds", "betting_odds_highest_scorer", "betting_odds_highest_scorer"),
     ("odds", "betting_odds_lowest_scorer", "betting_odds_lowest_scorer"),
     ("odds", "betting_odds_make_playoffs", "betting_odds_make_playoffs"),
+    ("odds", "betting_odds_first_place", "betting_odds_first_place"),
     ("odds", "betting_odds_last_place", "betting_odds_last_place"),
     ("odds", "betting_odds_champion", "betting_odds_champion"),
     ("odds", "standings_probability_matrix", "standings_probability_matrix"),

@@ -76,6 +76,11 @@ def make_playoffs(positions: np.ndarray, team: int, playoff_teams: int, side: st
     return Outcome(won=won, pushed=np.zeros_like(won))
 
 
+def first_place(positions: np.ndarray, team: int) -> Outcome:
+    won = positions[:, team] == 1
+    return Outcome(won=won, pushed=np.zeros_like(won))
+
+
 def last_place(positions: np.ndarray, team: int) -> Outcome:
     won = positions[:, team] == positions.shape[1]
     return Outcome(won=won, pushed=np.zeros_like(won))

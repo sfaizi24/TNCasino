@@ -52,7 +52,7 @@ Problems and follow-ups found while writing these docs (2026-09-26). Check them 
 | M | Analytics tables have no ORM models or schema checks; errors are caught and returned as `[]` with 200. | `odds.py` |
 | M | Schema changes are ad-hoc `ALTER`s run at startup; failures are logged and ignored. | `app/migrations.py` |
 | L | No ledger table: balances change in place, so money history can only be reconstructed from `bets`. | `app/ledger.py` |
-| L | Logging is mostly `print()` + `traceback.print_exc()`; `betting.py`, `account.py`, the three futures endpoints and the three settlement endpoints use `logging`. | `admin.py`, `odds.py`, `helpers.py:65` |
+| L | Logging is mostly `print()` + `traceback.print_exc()`; `betting.py`, `account.py`, the four futures endpoints and the three settlement endpoints use `logging`. | `admin.py`, `odds.py`, `helpers.py:65` |
 | L | `/analytics` picks its week from PNG filenames even though the page no longer shows PNGs. | `pages.py:31` |
 | L | The admin page has no week switch. Its settlement and pending-bets cards follow the current week, which moves on once the next week's period exists or this one is marked settled; bets still pending from an earlier week can then be settled only by calling the admin API with that week. | `frontend/static/js/admin.js` |
 | L | Nothing reads `parlay_refusals` yet. The owner counts its rows by `rule` after weeks 5 and 6 to decide whether scorer legs stay in parlays ([design §1.4](../design/odds-models-2026.md#14-which-legs-belong)); the page shows no history of refusals. | `app/routes/betting.py` |

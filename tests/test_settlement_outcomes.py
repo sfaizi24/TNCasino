@@ -356,6 +356,8 @@ def _judge_on_the_standings(market, selection):
         ("2026-make_playoffs-2", "yes", LOST, "2nd of 2: 3-7, 1,100.00 pts"),
         ("2026-make_playoffs-2", "no", WON, "2nd of 2: 3-7, 1,100.00 pts"),
         ("2026-make_playoffs-1", "no", LOST, "1st of 2: 7-3, 1,140.25 pts"),
+        ("2026-first_place", "1", WON, "1st of 2: 7-3, 1,140.25 pts"),
+        ("2026-first_place", "2", LOST, "2nd of 2: 3-7, 1,100.00 pts"),
         ("2026-last_place", "2", WON, "2nd of 2: 3-7, 1,100.00 pts"),
         ("2026-last_place", "1", LOST, "1st of 2: 7-3, 1,140.25 pts"),
     ],

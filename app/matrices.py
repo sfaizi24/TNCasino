@@ -83,6 +83,8 @@ def futures_outcome(market, selection, standings):
     if market.name == "make_playoffs":
         [roster_id] = market.teams
         return win_rules.make_playoffs(positions, columns[roster_id], standings.playoff_teams, selection)
+    if market.name == "first_place":
+        return win_rules.first_place(positions, columns[int(selection)])
     if market.name == "last_place":
         return win_rules.last_place(positions, columns[int(selection)])
     return win_rules.champion(standings.champions, columns[int(selection)])

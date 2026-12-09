@@ -10,6 +10,7 @@ const SOURCES = {
     hi: '/api/highest_scorer',
     lo: '/api/lowest_scorer',
     mp: '/api/make_playoffs',
+    fp: '/api/first_place',
     lp: '/api/last_place',
     ch: '/api/champion',
 };
@@ -21,7 +22,7 @@ const ACTIVE_GROUPS = [
     { label: 'O/U', types: ['team_total'] },
     { label: 'HIGH', types: ['highest_scorer'] },
     { label: 'LOW', types: ['lowest_scorer'] },
-    { label: 'FUTURES', types: ['make_playoffs', 'last_place', 'champion'], future: true },
+    { label: 'FUTURES', types: ['make_playoffs', 'first_place', 'last_place', 'champion'], future: true },
     { label: 'PARLAY', types: ['parlay'] },
 ];
 
@@ -36,7 +37,7 @@ const state = {
     lineupCache: {},
     spreadLines: {},
     editingLine: null,
-    rows: { ml: [], sp: [], ou: [], hi: [], lo: [], mp: [], lp: [], ch: [] },
+    rows: { ml: [], sp: [], ou: [], hi: [], lo: [], mp: [], fp: [], lp: [], ch: [] },
     slip: emptySlip(),
     openParlays: new Set(),
 };
@@ -148,7 +149,7 @@ function sidesOf(kind, row) {
     return [{ selection: String(row.team_id), odds: row.odds, chance: row.win_prob / 100 }];
 }
 
-// Every scorer, last-place or champion card shares one market, so a bet marks the card that offers its selection.
+// Every scorer, first-seed, last-place or champion card shares one market, so a bet marks the card that offers its selection.
 function buildCard(kind, row, idx) {
     const key = `${kind}-${idx}`;
     const sides = sidesOf(kind, row);
@@ -183,7 +184,7 @@ function ownersOf(kind, row) {
 }
 
 function isFuture(kind) {
-    return ['mp', 'lp', 'ch'].includes(kind);
+    return ['mp', 'fp', 'lp', 'ch'].includes(kind);
 }
 
 // The pick's short name in the slip: "Bob B +105", "Alice A -5.5", "Alice A Over 110.50", "Bob B highest scorer",
@@ -195,6 +196,7 @@ function legLabel(kind, row, side) {
     if (kind === 'hi') return `${row.owner} highest scorer`;
     if (kind === 'lo') return `${row.owner} lowest scorer`;
     if (kind === 'mp') return `${row.owner} to ${side.selection === 'yes' ? 'make' : 'miss'} playoffs`;
+    if (kind === 'fp') return `${row.owner} first seed`;
     if (kind === 'lp') return `${row.owner} last place`;
     return `${row.owner} champion`;
 }
@@ -512,12 +514,13 @@ function sideForBet(bet) {
     return null;
 }
 
-// A chip names the pick and leaves the market to its group, except in Futures, whose group holds three and so adds a word for each.
+// A chip names the pick and leaves the market to its group, except in Futures, whose group holds four and so adds a word for each.
 function pickLabel({ kind, row, side }, line) {
     if (kind === 'ml') return side.label;
     if (kind === 'sp') return `${side.label} ${fmtLine(line)}`;
     if (kind === 'ou') return `${row.owner} ${side.label[0]} ${line.toFixed(2)}`;
     if (kind === 'mp') return `${row.owner} · Playoffs ${side.label}`;
+    if (kind === 'fp') return `${row.owner} · 1 Seed`;
     if (kind === 'lp') return `${row.owner} · Last`;
     if (kind === 'ch') return `${row.owner} · Champion`;
     return row.owner;

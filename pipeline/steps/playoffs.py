@@ -5,7 +5,7 @@ matched and simulated here from the rosters as they stand, each roster's edge di
 is; every simulated season is ranked on top of the record to
 date, and its seeds play the bracket on the playoff weeks' scores. The markets are priced through pipeline.markets
 on those simulated seasons, which are stored as the run's standings matrix so the app can price futures parlays on
-them. Make playoffs is priced YES and NO for every team; last place and champion for every team at its fair odds,
+them. Make playoffs is priced YES and NO for every team; first place, last place and champion for every team at its fair odds,
 however long the shot: only a result the sims never produce, or always produce, has no price.
 """
 
@@ -100,6 +100,7 @@ CREATE TABLE IF NOT EXISTS simulation_standings (
 """
 FUTURES_DDL = (
     MAKE_PLAYOFFS_DDL
+    + MARKET_DDL.format(table="betting_odds_first_place")
     + MARKET_DDL.format(table="betting_odds_last_place")
     + MARKET_DDL.format(table="betting_odds_champion")
     + STANDINGS_DDL
@@ -171,6 +172,7 @@ def run(ctx: StepContext) -> StepResult:
     check_totals(chances, league.playoff_teams)
     tables = {
         "betting_odds_make_playoffs": make_playoffs_rows(teams, chances["make_playoffs"]),
+        "betting_odds_first_place": market_rows(teams, chances["first_place"]),
         "betting_odds_last_place": market_rows(teams, chances["last_place"]),
         "betting_odds_champion": market_rows(teams, chances["champion"]),
         "standings_probability_matrix": matrix_rows(teams, standings.position_counts(positions), n_sims),
@@ -473,10 +475,11 @@ def final_standings(records: pd.DataFrame, weeks: list[SimulatedWeek]) -> np.nda
 
 def futures_chances(positions: np.ndarray, champions: np.ndarray, playoff_teams: int) -> dict[str, np.ndarray]:
     """Each team's chance in every market, by the win rules the app settles the bets with: in the top playoff_teams
-    and last in the standings, and the bracket won."""
+    first and last in the standings, and the bracket won."""
     columns = range(positions.shape[1])
     outcomes = {
         "make_playoffs": [markets.make_playoffs(positions, column, playoff_teams, "yes") for column in columns],
+        "first_place": [markets.first_place(positions, column) for column in columns],
         "last_place": [markets.last_place(positions, column) for column in columns],
         "champion": [markets.champion(champions, column) for column in columns],
     }
@@ -486,8 +489,8 @@ def futures_chances(positions: np.ndarray, champions: np.ndarray, playoff_teams:
 
 
 def check_totals(chances: dict[str, np.ndarray], playoff_teams: int) -> None:
-    """Every simulated season sends playoff_teams to the playoffs and has one team last and one champion."""
-    expected = {"make_playoffs": playoff_teams, "last_place": 1, "champion": 1}
+    """Every simulated season sends playoff_teams to the playoffs and has one team first, one last and one champion."""
+    expected = {"make_playoffs": playoff_teams, "first_place": 1, "last_place": 1, "champion": 1}
     for market, total in expected.items():
         chance_sum = chances[market].sum()
         if abs(chance_sum - total) > TOLERANCE:

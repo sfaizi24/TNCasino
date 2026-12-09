@@ -16,7 +16,7 @@ SINGLE_LEGS = """
 """
 
 WEEK_TITLES = {"highest_scorer": "Highest scorer", "lowest_scorer": "Lowest scorer"}
-FUTURES_TITLES = {"last_place": "Last place", "champion": "Champion"}
+FUTURES_TITLES = {"first_place": "First seed", "last_place": "Last place", "champion": "Champion"}
 SIDE_LABELS = {"yes": "Yes", "no": "No", "over": "Over", "under": "Under"}
 
 

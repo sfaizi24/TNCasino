@@ -131,6 +131,8 @@ def test_a_run_without_stored_standings_is_missing(seeded_analytics):
         ("2026-make_playoffs-2", "yes", 12),
         ("2026-make_playoffs-2", "no", 8),
         ("2026-make_playoffs-3", "yes", 7),
+        ("2026-first_place", "1", 8),
+        ("2026-first_place", "2", 6),
         ("2026-last_place", "1", 4),
         ("2026-last_place", "2", 6),
         ("2026-champion", "1", 6),

@@ -17,6 +17,7 @@ betting_bp = Blueprint("betting", __name__)
 MARKET_LABELS = {
     "highest_scorer": "Highest Scorer",
     "lowest_scorer": "Lowest Scorer",
+    "first_place": "First Seed",
     "last_place": "Last Place",
     "champion": "Champion",
 }

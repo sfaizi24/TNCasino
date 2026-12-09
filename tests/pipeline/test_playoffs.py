@@ -42,6 +42,7 @@ PAIRINGS = {11: [(1, 2), (3, 4)], 12: [(1, 3), (2, 4)], 13: [(1, 4), (2, 3)]}
 FUTURE_SOURCES = {"sleeper", "espn", "fantasysharks"}
 MARKET_TABLES = [
     "betting_odds_make_playoffs",
+    "betting_odds_first_place",
     "betting_odds_last_place",
     "betting_odds_champion",
 ]
@@ -283,8 +284,10 @@ def test_every_simulated_season_crowns_one_team_first_one_last_one_champion_and_
     assert probabilities[:, :2].sum() == pytest.approx(2.0)
     assert probabilities[:, 3].sum() == pytest.approx(1.0)
     expected_make_playoffs = dict(enumerate(probabilities[:, :2].sum(axis=1), start=1))
+    expected_first_place = dict(enumerate(probabilities[:, 0], start=1))
     expected_last_place = dict(enumerate(probabilities[:, 3], start=1))
     assert probabilities_by_team(settings, "betting_odds_make_playoffs") == pytest.approx(expected_make_playoffs)
+    assert probabilities_by_team(settings, "betting_odds_first_place") == pytest.approx(expected_first_place)
     assert probabilities_by_team(settings, "betting_odds_last_place") == pytest.approx(expected_last_place)
     # Four evenly matched teams: each wins the title often enough to be offered, so the offered chances sum to 1.
     champion = probabilities_by_team(settings, "betting_odds_champion")
@@ -352,14 +355,6 @@ def test_an_odds_db_from_before_the_no_side_is_rebuilt_keeping_its_rows(settings
     assert [row["team_id"] for row in this_week] == [1, 2, 3, 4]
     assert this_week[0]["american_odds"] is None
     assert "make_playoffs_before_no_side" not in odds_tables(settings)
-
-
-def test_first_place_is_not_priced(settings):
-    summary = run_playoffs(settings).summary
-
-    assert "betting_odds_first_place" not in odds_tables(settings)
-    assert {"make_playoffs", "last_place", "champion"} <= summary.keys()
-    assert "first_place" not in summary
 
 
 def test_the_simulated_seasons_are_stored_under_the_simulation_run(settings):
@@ -452,6 +447,7 @@ def test_a_settled_race_is_not_offered_but_stays_in_the_matrix(settings, league_
     probabilities = position_probabilities(settings)
     assert probabilities[0, 0] == 1.0
     assert probabilities[3, 3] == 1.0
+    assert read_table(settings, "betting_odds_first_place") == []
     assert read_table(settings, "betting_odds_last_place") == []
     assert list(probabilities_by_team(settings, "betting_odds_champion")) == [1, 2, 3]
     assert len(read_table(settings, "standings_probability_matrix")) == 16
@@ -683,6 +679,7 @@ def test_points_to_date_read_sleepers_decimal_column_as_hundredths(league_db):
     ("market", "chances", "refusal"),
     [
         ("make_playoffs", [1.0, 0.5], "make_playoffs probabilities sum to 1.500000, not 2"),
+        ("first_place", [0.5, 0.0], "first_place probabilities sum to 0.500000, not 1"),
         ("last_place", [0.7, 0.4], "last_place probabilities sum to 1.100000, not 1"),
         ("champion", [0.0, 0.0], "champion probabilities sum to 0.000000, not 1"),
     ],
@@ -690,6 +687,7 @@ def test_points_to_date_read_sleepers_decimal_column_as_hundredths(league_db):
 def test_probabilities_that_do_not_add_up_stop_the_step(market, chances, refusal):
     balanced = {
         "make_playoffs": np.array([1.0, 1.0]),
+        "first_place": np.array([0.5, 0.5]),
         "last_place": np.array([0.5, 0.5]),
         "champion": np.array([0.5, 0.5]),
     }
