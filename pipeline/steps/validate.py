@@ -28,10 +28,12 @@ WEEKLY_ODDS_TABLES = [
     "team_distribution_curves",
     "team_matchup_margin_curves",
 ]
-# The playoffs step's futures, which end when the playoffs start. Last place and champion are empty when every sim
-# decides them the same way, so the standings matrix, written on every run, is what shows the step has run.
+# The playoffs step's futures, which end when the playoffs start. First place, last place and champion are empty
+# when every sim decides them the same way, so the standings matrix, written on every run, is what shows the step
+# has run.
 FUTURES_TABLES = [
     "betting_odds_make_playoffs",
+    "betting_odds_first_place",
     "betting_odds_last_place",
     "betting_odds_champion",
 ]
@@ -58,6 +60,7 @@ PROBABILITY_COLUMNS = {
     "betting_odds_highest_scorer": ["probability"],
     "betting_odds_lowest_scorer": ["probability"],
     "betting_odds_make_playoffs": ["probability", "no_probability"],
+    "betting_odds_first_place": ["probability"],
     "betting_odds_last_place": ["probability"],
     "betting_odds_champion": ["probability"],
     "standings_probability_matrix": ["probability"],
@@ -70,6 +73,7 @@ OWNER_COLUMNS = {
     "betting_odds_highest_scorer": ["owner"],
     "betting_odds_lowest_scorer": ["owner"],
     "betting_odds_make_playoffs": ["owner"],
+    "betting_odds_first_place": ["owner"],
     "betting_odds_last_place": ["owner"],
     "betting_odds_champion": ["owner"],
     "team_distribution_curves": ["owner"],

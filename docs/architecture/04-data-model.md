@@ -67,7 +67,7 @@ Written by the `simulate`, `odds` and `playoffs` steps; the 2025 rows were writt
 | `betting_odds_highest_scorer`, `_lowest_scorer` | (run_id*, week*, team_id*) | odds | `count`, `probability`, `odds` |
 | `team_distribution_curves` | (run_id*, week*, owner*) | odds | JSON arrays `x_values`, `density_values`, `cdf_values`; `mean`, `p10`, `p50`, `p90`, `n_sims` |
 | `team_matchup_margin_curves` | (run_id*, week*, team_owner*, opponent_owner*) | odds | Win/loss/tie probability, JSON `left_*`/`right_*` tail arrays |
-| `betting_odds_make_playoffs`, `_last_place`, `_champion` | id* (autoincrement), unique on (run_id, week, team_id) | playoffs | `run_id`, `week`, `team_id`, `team_name`, `owner`, `probability`, `american_odds`, `created_at`, `season`; `_make_playoffs` adds the NO side, `no_probability` (1 − `probability`) and `no_american_odds`, as `betting_odds_team_ou` stores over and under. Last place and champion leave out a team whose chance is exactly 0 or 1; make playoffs has a row for every team, and its `american_odds` and `no_american_odds` are nullable: NULL on a side whose chance is exactly 0 or 1, which is not offered |
+| `betting_odds_make_playoffs`, `_first_place`, `_last_place`, `_champion` | id* (autoincrement), unique on (run_id, week, team_id) | playoffs | `run_id`, `week`, `team_id`, `team_name`, `owner`, `probability`, `american_odds`, `created_at`, `season`; `_make_playoffs` adds the NO side, `no_probability` (1 − `probability`) and `no_american_odds`, as `betting_odds_team_ou` stores over and under. Last place and champion leave out a team whose chance is exactly 0 or 1; make playoffs has a row for every team, and its `american_odds` and `no_american_odds` are nullable: NULL on a side whose chance is exactly 0 or 1, which is not offered |
 | `standings_probability_matrix` | id*, unique on (run_id, week, team_id, position) | playoffs | P(team finishes in each position) |
 | `simulation_standings` | run_id* | playoffs | The run's simulated seasons for futures parlays: `season`, `week`, `created_at`, `n_sims`, `playoff_teams`, `roster_ids`, `standings` (the encoded matrix); one row per simulation run, replaced when the step reruns for that run. Columns as in [the publishing map](#publishing-map) |
 
@@ -198,11 +198,11 @@ The analytics tables have **no foreign keys to the app tables or each other**. T
 
 ## Publishing map
 
-The `publish` step (`pipeline/steps/publish.py`, run as `python -m pipeline run --week N --steps publish`) replaces 25 tables, the `TABLES` list, with the current season's rows and, of each table with a `run_id`, each week's latest run (newest `created_at`, then highest `run_id`). Sleeper's `leagues`, `rosters`, `users` and `matchups` take a `sleeper_` prefix, because `users` is the app's account table.
+The `publish` step (`pipeline/steps/publish.py`, run as `python -m pipeline run --week N --steps publish`) replaces 26 tables, the `TABLES` list, with the current season's rows and, of each table with a `run_id`, each week's latest run (newest `created_at`, then highest `run_id`). Sleeper's `leagues`, `rosters`, `users` and `matchups` take a `sleeper_` prefix, because `users` is the app's account table.
 
 | SQLite source | Postgres table |
 |---|---|
-| `odds.db` `betting_odds_matchup_ml`, `_team_ou`, `_matchup_ou`, `_highest_scorer`, `_lowest_scorer`, `_make_playoffs`, `_last_place`, `_champion` | same names |
+| `odds.db` `betting_odds_matchup_ml`, `_team_ou`, `_matchup_ou`, `_highest_scorer`, `_lowest_scorer`, `_make_playoffs`, `_first_place`, `_last_place`, `_champion` | same names |
 | `odds.db` `standings_probability_matrix`, `team_distribution_curves`, `team_matchup_margin_curves` | same names |
 | `odds.db` `simulation_runs`, `calibration_metrics` | same names |
 | `projections.db` `team_lineups`, `prediction_accuracy`, `team_accuracy` | same names |

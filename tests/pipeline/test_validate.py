@@ -222,6 +222,7 @@ def write_futures(conn: sqlite3.Connection, settings: Settings) -> None:
     stamp = {"run_id": SIMULATION_RUN_ID, "week": settings.week, "season": settings.season}
     chances = [
         ("betting_odds_make_playoffs", 0.5),
+        ("betting_odds_first_place", 0.25),
         ("betting_odds_last_place", 0.25),
         ("betting_odds_champion", 0.25),
     ]
@@ -341,7 +342,7 @@ def test_every_futures_market_offered_is_counted(settings):
     result = run_validate(settings)
 
     details = {check["name"]: check["detail"] for check in result.summary["checks"]}
-    assert details["frozen_tables"] == "9 tables have rows for week 4; 3 futures markets offered"
+    assert details["frozen_tables"] == "9 tables have rows for week 4; 4 futures markets offered"
 
 
 def test_empty_futures_markets_are_fine_once_the_standings_are_written(tmp_path):

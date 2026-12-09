@@ -151,6 +151,7 @@ ANALYTICS_TABLES = [
     "betting_odds_highest_scorer",
     "betting_odds_lowest_scorer",
     "betting_odds_make_playoffs",
+    "betting_odds_first_place",
     "betting_odds_last_place",
     "betting_odds_champion",
     "team_lineups",
@@ -210,8 +211,8 @@ SEEDED_TOTALS = np.array(
 # one of that season's top two. Alice A (roster 1) makes the playoffs in 16 seasons and Bob B (roster 2)
 # in 12, both of them in the first 8; Alice alone makes them in the next 8, where Bob is last in 6, and
 # Bob alone in the last 4, where Alice is last. Alice is champion in 6 seasons, the first 5 and the
-# ninth, and Bob in 3, the sixth to eighth. So the quotes hold: Alice yes 0.80, Bob yes 0.60, Alice last
-# 0.20, Bob last 0.30, champion Alice 0.30 and Bob 0.15; both make the playoffs in 8 seasons, and Alice
+# ninth, and Bob in 3, the sixth to eighth. So the quotes hold: Alice yes 0.80, Bob yes 0.60, Alice first
+# 0.40, Bob first 0.30, Alice last 0.20, Bob last 0.30, champion Alice 0.30 and Bob 0.15; both make the playoffs in 8 seasons, and Alice
 # makes them without Bob in 8, so Bob missing them always puts Alice in.
 SEEDED_POSITIONS = np.array(
     [
@@ -303,7 +304,7 @@ def create_analytics_tables(session):
         )
     """)
     )
-    for table in ("betting_odds_last_place", "betting_odds_champion"):
+    for table in ("betting_odds_first_place", "betting_odds_last_place", "betting_odds_champion"):
         session.execute(
             text(f"""
             CREATE TABLE {table} (
@@ -550,6 +551,13 @@ def seed_analytics(session):
             (run_id, week, season, team_id, owner, probability, american_odds, no_probability, no_american_odds)
         VALUES (:run_id, 10, 2026, 1, 'Alice A', 0.80, '-400', 0.20, '+400'),
                (:run_id, 10, 2026, 2, 'Bob B', 0.60, '-150', 0.40, '+150')
+    """),
+        {"run_id": RUN_ID},
+    )
+    session.execute(
+        text("""
+        INSERT INTO betting_odds_first_place (run_id, week, season, team_id, owner, probability, american_odds)
+        VALUES (:run_id, 10, 2026, 1, 'Alice A', 0.40, '+150'), (:run_id, 10, 2026, 2, 'Bob B', 0.30, '+233')
     """),
         {"run_id": RUN_ID},
     )

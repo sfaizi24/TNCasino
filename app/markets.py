@@ -28,6 +28,7 @@ SHAPES = {
     "highest_scorer": (True, ()),
     "lowest_scorer": (True, ()),
     "make_playoffs": (False, ("team_id",)),
+    "first_place": (False, ()),
     "last_place": (False, ()),
     "champion": (False, ()),
 }
@@ -90,6 +91,13 @@ QUOTE_SQL = {
         SELECT run_id, 'yes' AS selection, american_odds AS odds, probability, NULL AS line FROM team
         UNION ALL
         SELECT run_id, 'no', no_american_odds, no_probability, NULL FROM team
+    """,
+    "first_place": """
+        SELECT run_id, CAST(team_id AS TEXT) AS selection, american_odds AS odds, probability, NULL AS line
+        FROM betting_odds_first_place
+        WHERE season = :season
+          AND season = (SELECT MAX(season) FROM betting_odds_first_place)
+          AND week = (SELECT MAX(week) FROM betting_odds_first_place WHERE season = :season)
     """,
     "last_place": """
         SELECT run_id, CAST(team_id AS TEXT) AS selection, american_odds AS odds, probability, NULL AS line

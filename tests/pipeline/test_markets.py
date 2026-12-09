@@ -110,6 +110,12 @@ def test_a_side_other_than_yes_or_no_is_refused():
         markets.make_playoffs(POSITIONS, 0, 2, "over")
 
 
+def test_first_place_wins_in_the_seasons_the_team_finishes_top():
+    assert sims(markets.first_place(POSITIONS, 0)) == ([0, 3], [])
+    assert sims(markets.first_place(POSITIONS, 1)) == ([1], [])
+    assert sims(markets.first_place(POSITIONS, 2)) == ([2], [])
+
+
 def test_last_place_wins_in_the_seasons_the_team_finishes_bottom():
     assert sims(markets.last_place(POSITIONS, 0)) == ([1], [])
     assert sims(markets.last_place(POSITIONS, 1)) == ([2, 3], [])

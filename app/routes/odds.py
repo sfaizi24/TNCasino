@@ -261,6 +261,15 @@ def get_make_playoffs():
         return jsonify([])
 
 
+@odds_bp.route("/api/first_place")
+def get_first_place():
+    try:
+        return jsonify(_futures_rows("first_place"))
+    except Exception:
+        logging.exception("Could not list the first-place odds")
+        return jsonify([])
+
+
 @odds_bp.route("/api/last_place")
 def get_last_place():
     try:

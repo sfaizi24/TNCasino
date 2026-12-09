@@ -139,7 +139,7 @@ One or two lines each; the module docstrings in `pipeline/steps/` have the detai
 
 1. Uploads `images/*.png` by `scp` to `PUBLISH_CHARTS_TARGET` (default the droplet's `/var/lib/tncasino/analytics/`); a failed upload stops the step before any table. `--no-charts` skips it.
 2. Appends the score matrix of each run production does not hold yet to `simulation_totals` (append-only: bets are re-priced and settled at the run they were placed on).
-3. Reads this season's rows (this league's, for a table without a season) of the 25 tables in `TABLES`, keeping each week's latest run in every table that carries a `run_id` except the run records, stages each in PostgreSQL at `DATABASE_URL`, row-counts it, and swaps them all in together. Sleeper's `leagues`, `users`, `rosters` and `matchups` publish as `sleeper_*`. The app's own tables are never touched.
+3. Reads this season's rows (this league's, for a table without a season) of the 26 tables in `TABLES`, keeping each week's latest run in every table that carries a `run_id` except the run records, stages each in PostgreSQL at `DATABASE_URL`, row-counts it, and swaps them all in together. Sleeper's `leagues`, `users`, `rosters` and `matchups` publish as `sleeper_*`. The app's own tables are never touched.
 
 `--dry-run` prints the row counts and writes nothing, charts included.
 

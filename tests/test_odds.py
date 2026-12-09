@@ -176,10 +176,6 @@ def test_get_lowest_scorer(client, seeded_analytics, betting_period):
     assert data[0]["run_id"] == RUN_ID
 
 
-def test_first_place_is_no_longer_offered(client, seeded_analytics, betting_period):
-    assert client.get("/api/first_place").status_code == 404
-
-
 def test_make_playoffs_lists_yes_and_no(client, seeded_analytics, betting_period):
     data = client.get("/api/make_playoffs").get_json()
 
@@ -230,11 +226,12 @@ def test_a_make_playoffs_side_the_sims_cannot_price_is_listed_with_a_null_price(
 @pytest.mark.parametrize(
     ("url", "owner", "odds", "win_prob", "team_id", "market"),
     [
+        ("/api/first_place", "Alice A", "+150", 40.0, 1, "2026-first_place"),
         ("/api/last_place", "Bob B", "+230", 30.0, 2, "2026-last_place"),
         ("/api/champion", "Alice A", "+233", 30.0, 1, "2026-champion"),
     ],
 )
-def test_last_place_and_champion_list_one_side_per_team(
+def test_first_place_last_place_and_champion_list_one_side_per_team(
     client, seeded_analytics, betting_period, url, owner, odds, win_prob, team_id, market
 ):
     data = client.get(url).get_json()
@@ -255,6 +252,7 @@ def test_last_place_and_champion_list_one_side_per_team(
     ("table", "url", "no_columns", "no_values"),
     [
         ("betting_odds_make_playoffs", "/api/make_playoffs", ", no_probability, no_american_odds", ", 0.45, '+122'"),
+        ("betting_odds_first_place", "/api/first_place", "", ""),
         ("betting_odds_last_place", "/api/last_place", "", ""),
         ("betting_odds_champion", "/api/champion", "", ""),
     ],

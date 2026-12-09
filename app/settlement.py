@@ -6,7 +6,7 @@ win rule in `pipeline/markets.py`, applied to the week's scores as a one-row sco
 settles by the rule its market was priced with. A parlay is judged leg by leg and settles all or
 nothing: one lost leg loses it at once, even while other legs wait, and otherwise it waits for every
 leg; its pushed legs drop out and the rest are re-priced on the matrix of the run it was placed at.
-Make playoffs, yes or no, and last place wait for the regular season's last week, which judges every
+Make playoffs, yes or no, first place and last place wait for the regular season's last week, which judges every
 pending bet holding one from the final standings, singles and futures parlays alike; the champion and
 bets placed before market keys settle by hand. Nothing here moves money or commits: the admin routes
 settle through the ledger.
@@ -351,6 +351,8 @@ def _standings_future(market, leg, standings):
     if market.name == "make_playoffs":
         made_it = rank <= settings.playoff_teams
         won = made_it if leg.selection == "yes" else not made_it
+    elif market.name == "first_place":
+        won = rank == 1
     else:
         won = rank == settings.num_teams
 

@@ -33,7 +33,7 @@ flowchart TB
     Offline --> Boundary --> Online
 ```
 
-The contract between the two halves is the **set of Postgres table names and columns** in `TABLES` in `pipeline/steps/publish.py` (25 tables), the append-only `simulation_totals`, and the PNG filenames. Before a publish, the `validate` step checks the week's lineups, simulation and odds, and that the tables the app reads have rows for the week; during one, each replaced table is staged and row-counted before all of them are swapped in together. The app's tests build the same tables by hand (`create_analytics_tables` in `tests/conftest.py`).
+The contract between the two halves is the **set of Postgres table names and columns** in `TABLES` in `pipeline/steps/publish.py` (26 tables), the append-only `simulation_totals`, and the PNG filenames. Before a publish, the `validate` step checks the week's lineups, simulation and odds, and that the tables the app reads have rows for the week; during one, each replaced table is staged and row-counted before all of them are swapped in together. The app's tests build the same tables by hand (`create_analytics_tables` in `tests/conftest.py`).
 
 ## Weekly operating cycle
 

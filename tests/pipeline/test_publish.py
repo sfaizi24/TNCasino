@@ -355,7 +355,7 @@ def test_matchup_totals_and_the_standings_matrix_publish_their_latest_run(local,
     assert [row["run_id"] for row in target_rows(target, table)] == ["b"]
 
 
-@pytest.mark.parametrize("table", ["betting_odds_last_place", "betting_odds_champion"])
+@pytest.mark.parametrize("table", ["betting_odds_first_place", "betting_odds_last_place", "betting_odds_champion"])
 def test_futures_publish_under_the_simulation_they_were_priced_from(settings, local, target, table):
     add_simulation(settings, local["odds"], WEEK_3_SIMULATION, 3, "2026-09-16T03:01:00+00:00")
     add_simulation(settings, local["odds"], WEEK_4_SIMULATION, 4, "2026-09-23T03:01:00+00:00")
@@ -424,10 +424,6 @@ def test_write_tables_refuses_the_tables_flask_owns(target, name):
         write_tables(target, {"sleeper_users": pd.DataFrame({"user_id": ["u1"]}), name: pd.DataFrame({"id": [1]})})
 
     assert table_names(target) == set()
-
-
-def test_first_place_is_not_published():
-    assert "betting_odds_first_place" not in {source for _, source, _ in publish.TABLES}
 
 
 @pytest.mark.parametrize("name", ["simulation_totals", "simulation_standings"])

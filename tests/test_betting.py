@@ -30,6 +30,7 @@ SINGLE_MARKETS = [
     ("lowest_scorer", "2026-w10-lowest_scorer", "2", None, "Bob B: Lowest Scorer +230", "+230", 230.0),
     ("make_playoffs", "2026-make_playoffs-1", "yes", None, "Alice A: Make Playoffs Yes -400", "-400", 25.0),
     ("make_playoffs", "2026-make_playoffs-1", "no", None, "Alice A: Make Playoffs No +400", "+400", 400.0),
+    ("first_place", "2026-first_place", "1", None, "Alice A: First Seed +150", "+150", 150.0),
     ("last_place", "2026-last_place", "2", None, "Bob B: Last Place +230", "+230", 230.0),
     ("champion", "2026-champion", "1", None, "Alice A: Champion +233", "+233", 233.0),
 ]
@@ -130,7 +131,7 @@ def test_a_team_total_at_a_moved_line_is_refused(logged_in_client, user, betting
         ({"market": "2026-w10-spread-1v2", "selection": "1", "line": 3.25}, "Unknown line"),
         ({"market": "2026-w10-spread-1v2", "selection": "3", "line": -4.0}, "Unknown selection"),
         ({"market": "2026-w10-team_total-7", "selection": "over", "line": 100.0}, "Unknown market"),
-        ({"market": "2026-first_place", "selection": "2"}, "Unknown market"),
+        ({"market": "2026-third_place", "selection": "2"}, "Unknown market"),
     ],
 )
 def test_a_pick_the_week_does_not_offer_is_refused(
@@ -218,6 +219,7 @@ def publish_a_rerun(run_id, totals=None):
         "highest_scorer",
         "lowest_scorer",
         "make_playoffs",
+        "first_place",
         "last_place",
         "champion",
     ):
@@ -953,7 +955,7 @@ def test_moved_odds_and_missing_prices_are_not_logged(logged_in_client, user, be
     [
         (["x", "y"], [None, None]),
         ([{}, ROSTER_1_OVER], [None]),
-        ([ROSTER_1_WINS, "x", {"market": "2026-first_place", "selection": "1"}], [None, "2026-first_place"]),
+        ([ROSTER_1_WINS, "x", {"market": "2026-third_place", "selection": "1"}], [None, "2026-third_place"]),
     ],
 )
 @pytest.mark.parametrize("send", [quote_parlay, place_parlay])

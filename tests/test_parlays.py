@@ -21,12 +21,14 @@ ROSTER_2_LOWEST = {"market": "2026-w10-lowest_scorer", "selection": "2"}
 ROSTER_1_MINUS_4 = {"market": "2026-w10-spread-1v2", "selection": "1", "line": -4.0}
 ROSTER_2_PLUS_4 = {"market": "2026-w10-spread-1v2", "selection": "2", "line": 4.0}
 LAST_WEEK = {"market": "2026-w09-moneyline-1v2", "selection": "1"}
-FIRST_PLACE = {"market": "2026-first_place", "selection": "1"}
+THIRD_PLACE = {"market": "2026-third_place", "selection": "1"}
 
 ALICE_IN = {"market": "2026-make_playoffs-1", "selection": "yes"}
 ALICE_OUT = {"market": "2026-make_playoffs-1", "selection": "no"}
 BOB_IN = {"market": "2026-make_playoffs-2", "selection": "yes"}
 BOB_OUT = {"market": "2026-make_playoffs-2", "selection": "no"}
+ALICE_FIRST = {"market": "2026-first_place", "selection": "1"}
+BOB_FIRST = {"market": "2026-first_place", "selection": "2"}
 ALICE_LAST = {"market": "2026-last_place", "selection": "1"}
 BOB_LAST = {"market": "2026-last_place", "selection": "2"}
 ALICE_CHAMPION = {"market": "2026-champion", "selection": "1"}
@@ -127,7 +129,7 @@ def test_a_team_totals_line_matches_at_two_decimals():
 @pytest.mark.parametrize("size", [0, 1, 5])
 def test_a_parlay_has_two_to_four_legs(size):
     # Five faulty legs: the size is checked before any leg.
-    assert _refusal([FIRST_PLACE] * size) == ("A parlay has 2 to 4 legs", "size", ())
+    assert _refusal([THIRD_PLACE] * size) == ("A parlay has 2 to 4 legs", "size", ())
 
 
 @pytest.mark.parametrize(
@@ -135,7 +137,7 @@ def test_a_parlay_has_two_to_four_legs(size):
     [
         ({"market": "2026-w10-moneyline-2v1", "selection": "2"}, "Unknown market"),
         ({"market": "2026-w10-moneyline-1v2", "selection": "7"}, "Unknown selection"),
-        (FIRST_PLACE, "Unknown market"),
+        (THIRD_PLACE, "Unknown market"),
         ({"market": "2026-make_playoffs-3", "selection": "yes"}, "Unknown market"),
         ({"market": "2026-make_playoffs-1", "selection": "Yes"}, "Unknown selection"),
         (LAST_WEEK, "Not this week's market"),
@@ -146,9 +148,9 @@ def test_a_faulty_leg_is_refused_by_its_key(faulty, message):
 
 
 def test_every_faulty_leg_is_named_under_the_first_ones_message():
-    refusal = _refusal([FIRST_PLACE, ROSTER_1_OVER, LAST_WEEK])
+    refusal = _refusal([THIRD_PLACE, ROSTER_1_OVER, LAST_WEEK])
 
-    assert refusal == ("Unknown market", "leg", ("2026-first_place", "2026-w09-moneyline-1v2"))
+    assert refusal == ("Unknown market", "leg", ("2026-third_place", "2026-w09-moneyline-1v2"))
 
 
 def test_a_faulty_leg_is_refused_before_a_shared_market():
@@ -340,6 +342,26 @@ def test_the_title_implies_the_playoffs():
     )
 
 
+# Alice A finishes first in 8 seasons, with Bob B in the playoffs in 4 of them.
+def test_first_place_parlays_with_another_future():
+    parlay = quote([ALICE_FIRST, BOB_IN], 10, RUN_ID)
+
+    assert (parlay.probability, parlay.odds) == (4 / 20, "+400")
+    assert parlay.legs[0] == Leg(parse_key("2026-first_place"), "1", None, Quote(RUN_ID, "+150", 0.4, None))
+
+
+def test_first_place_implies_the_playoffs():
+    assert _refusal([ALICE_FIRST, ALICE_IN]) == (
+        "A leg adds nothing to this parlay",
+        "redundant",
+        ("2026-make_playoffs-1",),
+    )
+
+
+def test_first_and_last_together_are_never_simulated():
+    assert _refusal([ALICE_FIRST, ALICE_LAST]) == (CANNOT_PRICE, "impossible", ())
+
+
 @pytest.mark.parametrize("finish", [ALICE_LAST, ALICE_OUT], ids=["last", "out"])
 def test_a_champion_who_misses_the_playoffs_is_never_simulated(finish):
     assert _refusal([finish, ALICE_CHAMPION]) == (CANNOT_PRICE, "impossible", ())
@@ -347,7 +369,11 @@ def test_a_champion_who_misses_the_playoffs_is_never_simulated(finish):
 
 @pytest.mark.parametrize(
     ("requests", "shared"),
-    [([ALICE_IN, ALICE_OUT], ("2026-make_playoffs-1",)), ([ALICE_LAST, BOB_LAST], ("2026-last_place",))],
+    [
+        ([ALICE_IN, ALICE_OUT], ("2026-make_playoffs-1",)),
+        ([ALICE_FIRST, BOB_FIRST], ("2026-first_place",)),
+        ([ALICE_LAST, BOB_LAST], ("2026-last_place",)),
+    ],
 )
 def test_two_futures_from_one_market_are_refused(requests, shared):
     assert _refusal(requests) == ("Two legs from one market", "same_market", shared)
@@ -370,7 +396,7 @@ def test_weekly_and_futures_picks_are_not_parlayed_together(requests, named):
 
 
 def test_a_faulty_leg_is_refused_before_a_mixed_slip():
-    assert _refusal([ROSTER_1_WINS, FIRST_PLACE, ALICE_IN]) == ("Unknown market", "leg", ("2026-first_place",))
+    assert _refusal([ROSTER_1_WINS, THIRD_PLACE, ALICE_IN]) == ("Unknown market", "leg", ("2026-third_place",))
 
 
 def test_futures_quoted_at_another_run_than_the_pages_have_changed():
@@ -399,12 +425,13 @@ def test_a_futures_run_without_stored_standings_is_not_offered():
     ("requests", "futures"),
     [
         ([ALICE_IN, BOB_LAST, ALICE_CHAMPION], True),
+        ([ALICE_FIRST, BOB_IN], True),
         ([ALICE_IN, ROSTER_1_WINS], False),
         ([ROSTER_1_WINS, ROSTER_1_OVER], False),
-        ([ALICE_IN, FIRST_PLACE], False),
+        ([ALICE_IN, THIRD_PLACE], False),
         ([ALICE_IN, "x"], False),
     ],
-    ids=["futures", "mixed", "weekly", "unknown key", "not an object"],
+    ids=["futures", "first place", "mixed", "weekly", "unknown key", "not an object"],
 )
 def test_a_slip_is_futures_when_every_pick_names_a_futures_market(requests, futures):
     assert is_futures(requests) is futures

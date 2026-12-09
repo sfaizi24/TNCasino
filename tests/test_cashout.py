@@ -167,8 +167,8 @@ def test_a_futures_bet_is_offered_at_the_latest_futures_quote(user):
     assert offer_for(bet) == Offer(bet.id, 119.7, 126.0, 0.5, RUN_ID)
 
 
-@pytest.mark.parametrize(("name", "selection"), [("last_place", "2"), ("champion", "1")])
-def test_last_place_and_the_champion_are_offered_at_their_latest_quote(user, name, selection):
+@pytest.mark.parametrize(("name", "selection"), [("first_place", "1"), ("last_place", "2"), ("champion", "1")])
+def test_standings_futures_and_the_champion_are_offered_at_their_latest_quote(user, name, selection):
     # Placed in week 9 at +300; the seeded week 10 run puts the pick at 40%: $400 at 40% is worth $160.
     db.session.execute(text(f"UPDATE betting_odds_{name} SET probability = 0.4"))
     db.session.commit()

@@ -10,7 +10,7 @@ flowchart LR
     LN --> SIM["50,000 draws per player,<br/>summed per team (simulate step)"]
     SIM --> MK["Weekly markets:<br/>ML, O/U, high/low (odds step)"]
     SIM --> CV["Chart curves:<br/>density, CDF, margin (odds step)"]
-    SIM --> ST["Season sims: make playoffs yes or no,<br/>last place, champion (playoffs step)"]
+    SIM --> ST["Season sims: make playoffs yes or no,<br/>first, last place, champion (playoffs step)"]
 ```
 
 ## 1. Player distributions
@@ -139,7 +139,7 @@ The playoffs step prices the futures through these rules ([§6](#6-playoff-odds)
 | **Matchup over/under** | `betting_odds_matchup_ou` | Line = median of the combined score, rounded to cents. Published, not yet offered. |
 | **Highest / lowest scorer** | `betting_odds_highest_scorer`, `_lowest_scorer` | Share of simulations in which each team has the max/min score (ties credit every tied team) |
 | **Make playoffs** | `betting_odds_make_playoffs` | The `playoffs` step: YES = P(finishing in the top `playoff_teams`), NO = 1 − YES, each with its own fair odds, for every team; a side at exactly 0 or 1 has NULL odds. Offered in the app as the `make_playoffs` market |
-| **Last place**, **Champion** | `betting_odds_last_place`, `betting_odds_champion` | The `playoffs` step: P(last in the standings) and P(winning the bracket) |
+| **First place**, **Last place**, **Champion** | `betting_odds_first_place`, `betting_odds_last_place`, `betting_odds_champion` | The `playoffs` step: P(first in the standings), P(last in them) and P(winning the bracket) |
 
 The futures come from simulated seasons: every remaining regular-season week added to the standings to date, ranked by wins, then ties, then points for, and the top teams played through the bracket ([§6](#6-playoff-odds)). Last place and the champion store only rows with 0.01 ≤ p ≤ 0.99; make playoffs stores a row for every team.
 
@@ -227,12 +227,13 @@ The `playoffs` step (`pipeline/steps/playoffs.py`) simulates every week left in 
 | Market | Table | Probability |
 |---|---|---|
 | **Make playoffs** | `betting_odds_make_playoffs` | YES (`probability`, `american_odds`): share of seasons a team finishes in the top `playoff_teams` (league setting; 8 in 2026). NO (`no_probability`, `no_american_odds`): 1 − YES, at its own fair odds. A row for every team |
+| **First place** | `betting_odds_first_place` | Share of seasons it finishes first, the top seed ("First Seed" on the site) |
 | **Last place** | `betting_odds_last_place` | Share of seasons it finishes `num_teams`th |
 | **Champion** | `betting_odds_champion` | Share of seasons it wins the bracket's final |
 | — | `standings_probability_matrix` | Every team at every finishing position, including 0% |
 | | `simulation_standings` | The run's simulated seasons, one row per simulation run |
 
-The step fails unless make playoffs' YES side sums to `playoff_teams` and last place and the champion each to 1, each within 1e-6. No market has a band: a team is offered at its fair odds however long the shot, and only a result the sims never or always produce, a chance of exactly 0 or 1, has no price. The last-place and champion tables leave such a team out; make playoffs keeps every team, so every team gets a card. A side whose chance is exactly 0 or 1, a team that misses or makes the playoffs in every simulated season, keeps its probability with NULL odds (`american_odds` and `no_american_odds` are nullable in that table), as the weekly markets mark a selection not offered ([§4](#4-markets)); the card shows "No price" there and the app refuses a bet on it. The matrix keeps every number, a team's chance of first place included; it is published too, though the web app does not read it yet. The four tables carry `season` and the `run_id` of the simulation the step read, not the pipeline run's, and a rerun replaces the week's rows whichever run wrote them, so a week has one set of futures and a rerun of the step alone leaves its run id as it was.
+The step fails unless make playoffs' YES side sums to `playoff_teams` and first place, last place and the champion each to 1, each within 1e-6. No market has a band: a team is offered at its fair odds however long the shot, and only a result the sims never or always produce, a chance of exactly 0 or 1, has no price. The first-place, last-place and champion tables leave such a team out; make playoffs keeps every team, so every team gets a card. A side whose chance is exactly 0 or 1, a team that misses or makes the playoffs in every simulated season, keeps its probability with NULL odds (`american_odds` and `no_american_odds` are nullable in that table), as the weekly markets mark a selection not offered ([§4](#4-markets)); the card shows "No price" there and the app refuses a bet on it. The matrix keeps every number; it is published too, though the web app does not read it yet. The five tables carry `season` and the `run_id` of the simulation the step read, not the pipeline run's, and a rerun replaces the week's rows whichever run wrote them, so a week has one set of futures and a rerun of the step alone leaves its run id as it was.
 
 **Simulated seasons.** The step also stores the seasons it priced in `odds.db.simulation_standings`, the futures counterpart of the score matrix: one row per simulation run, under that run's `run_id`, holding every simulated season's finishing places and its champion. `encode_standings(positions, champions)` in `pipeline/markets.py` packs them as uint8, n_sims × (n_teams + 1), each season's place for every roster (1 is first) in `roster_ids` order and then its champion's column, zlib-compressed: 20,000 × 13 bytes is 260 KB before compression. A rerun of the step for the same simulation run replaces the row. Publish appends it to production beside the score matrices ([04](04-data-model.md#publishing-map)), and the app prices a futures parlay on it, season by season ([06](06-betting-lifecycle.md#parlays)).
 
