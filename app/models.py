@@ -56,6 +56,7 @@ class Bet(db.Model):
     cashed_out_at = db.Column(db.DateTime(timezone=True), nullable=True)
 
     user = db.relationship(User, backref="bets")
+    legs = db.relationship("BetLeg", back_populates="bet")
 
 
 class BetLeg(db.Model):
@@ -76,7 +77,7 @@ class BetLeg(db.Model):
     status = db.Column(db.String, default="pending", nullable=False)
     settled_at = db.Column(db.DateTime(timezone=True), nullable=True)
 
-    bet = db.relationship(Bet, backref="legs")
+    bet = db.relationship(Bet, back_populates="legs")
 
 
 class ParlayRefusal(db.Model):
