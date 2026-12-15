@@ -138,7 +138,7 @@ def test_user_bets_relationship(db_session, user):
 def test_bet_legs_can_be_queried_before_any_mapper_is_configured():
     # The admin settle command filters on Bet.legs in a fresh process, before any query has configured the mappers.
     script = "from app.models import Bet, BetLeg; print(Bet.legs.any(BetLeg.week.is_(None)) is not None)"
-    environment = {**os.environ, "DATABASE_URL": "sqlite://"}
+    environment = {**os.environ, "DATABASE_URL": "sqlite://", "SECRET_KEY": "test-secret"}
     result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, env=environment)
     assert result.stdout.strip() == "True", result.stderr
 
