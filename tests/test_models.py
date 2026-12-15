@@ -1,3 +1,6 @@
+import os
+import subprocess
+import sys
 from datetime import UTC
 
 import pytest
@@ -130,6 +133,14 @@ def test_user_bets_relationship(db_session, user):
     db_session.session.refresh(user)
     assert len(user.bets) == 1
     assert user.bets[0].description == "Test bet"
+
+
+def test_bet_legs_can_be_queried_before_any_mapper_is_configured():
+    # The admin settle command filters on Bet.legs in a fresh process, before any query has configured the mappers.
+    script = "from app.models import Bet, BetLeg; print(Bet.legs.any(BetLeg.week.is_(None)) is not None)"
+    environment = {**os.environ, "DATABASE_URL": "sqlite://"}
+    result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, env=environment)
+    assert result.stdout.strip() == "True", result.stderr
 
 
 def test_parlay_refusals_is_a_table_of_its_own_created_with_the_rest(db_session, user):
