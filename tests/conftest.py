@@ -652,6 +652,23 @@ def play_weeks(session, points):
     session.commit()
 
 
+def publish_futures_run(session, run_id, week):
+    """Publish a later futures run's simulated seasons, which makes it the run the futures are listed and quoted at."""
+    session.execute(
+        text("""
+        INSERT INTO simulation_standings (run_id, season, week, created_at, n_sims, playoff_teams, roster_ids, standings)
+        VALUES (:run_id, 2026, :week, :created_at, 20, 2, '1,2,3,4', :standings)
+    """),
+        {
+            "run_id": run_id,
+            "week": week,
+            "created_at": RUN_CREATED_AT,
+            "standings": encode_standings(SEEDED_POSITIONS, SEEDED_CHAMPIONS),
+        },
+    )
+    session.commit()
+
+
 @pytest.fixture
 def analytics_tables(db_session):
     create_analytics_tables(db_session.session)

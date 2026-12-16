@@ -81,12 +81,14 @@ QUOTE_SQL = {
         WHERE season = :season AND week = :week
           AND season = (SELECT MAX(season) FROM betting_odds_lowest_scorer)
     """,
+    # A futures quote comes from the latest futures run, the highest week in simulation_standings, so a market
+    # that run no longer prices, as the standings futures in the playoffs, has no quote.
     "make_playoffs": """
         WITH team AS (
             SELECT * FROM betting_odds_make_playoffs
             WHERE season = :season AND team_id = :team1
               AND season = (SELECT MAX(season) FROM betting_odds_make_playoffs)
-              AND week = (SELECT MAX(week) FROM betting_odds_make_playoffs WHERE season = :season)
+              AND week = (SELECT MAX(week) FROM simulation_standings WHERE season = :season)
         )
         SELECT run_id, 'yes' AS selection, american_odds AS odds, probability, NULL AS line FROM team
         UNION ALL
@@ -97,21 +99,21 @@ QUOTE_SQL = {
         FROM betting_odds_first_place
         WHERE season = :season
           AND season = (SELECT MAX(season) FROM betting_odds_first_place)
-          AND week = (SELECT MAX(week) FROM betting_odds_first_place WHERE season = :season)
+          AND week = (SELECT MAX(week) FROM simulation_standings WHERE season = :season)
     """,
     "last_place": """
         SELECT run_id, CAST(team_id AS TEXT) AS selection, american_odds AS odds, probability, NULL AS line
         FROM betting_odds_last_place
         WHERE season = :season
           AND season = (SELECT MAX(season) FROM betting_odds_last_place)
-          AND week = (SELECT MAX(week) FROM betting_odds_last_place WHERE season = :season)
+          AND week = (SELECT MAX(week) FROM simulation_standings WHERE season = :season)
     """,
     "champion": """
         SELECT run_id, CAST(team_id AS TEXT) AS selection, american_odds AS odds, probability, NULL AS line
         FROM betting_odds_champion
         WHERE season = :season
           AND season = (SELECT MAX(season) FROM betting_odds_champion)
-          AND week = (SELECT MAX(week) FROM betting_odds_champion WHERE season = :season)
+          AND week = (SELECT MAX(week) FROM simulation_standings WHERE season = :season)
     """,
 }
 

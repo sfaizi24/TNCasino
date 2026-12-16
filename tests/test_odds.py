@@ -6,7 +6,7 @@ from sqlalchemy import text
 
 from app.routes.helpers import get_team_mapping, query_analytics
 from pipeline.markets import encode_totals
-from tests.conftest import RUN_ID
+from tests.conftest import RUN_ID, publish_futures_run
 
 
 def test_query_analytics_returns_dicts(seeded_analytics, betting_period):
@@ -266,11 +266,28 @@ def test_futures_list_only_the_highest_published_week(
             f"VALUES ('2026w12-20261124T140000', 12, 2026, 1, 'Alice A', 0.55, '-122'{no_values})"
         )
     )
-    db_session.session.commit()
+    publish_futures_run(db_session.session, "2026w12-20261124T140000", 12)
 
     data = client.get(url).get_json()
 
     assert [(d["team_id"], d["week"], d["run_id"]) for d in data] == [(1, 12, "2026w12-20261124T140000")]
+
+
+@pytest.mark.parametrize("url", ["/api/make_playoffs", "/api/first_place", "/api/last_place"])
+def test_the_standings_futures_close_once_the_latest_futures_run_prices_only_champion(
+    client, seeded_analytics, betting_period, db_session, url
+):
+    db_session.session.execute(
+        text(
+            "INSERT INTO betting_odds_champion (run_id, week, season, team_id, owner, probability, american_odds) "
+            "VALUES ('2026w15-20261215T140000', 15, 2026, 1, 'Alice A', 0.55, '-122')"
+        )
+    )
+    publish_futures_run(db_session.session, "2026w15-20261215T140000", 15)
+
+    assert client.get(url).get_json() == []
+    champion = client.get("/api/champion").get_json()
+    assert [(d["team_id"], d["week"]) for d in champion] == [(1, 15)]
 
 
 def test_a_row_from_an_older_season_is_not_listed(client, seeded_analytics, betting_period, db_session):
