@@ -95,7 +95,7 @@ A team's score for simulation *i* is the sum of its starters' *i*-th points. The
 
 **Locked starters.** A starter the lineups step pinned ([§2](#2-lineups-and-replacement-players)) scores his `locked_points` in every simulation, and the run records how many there are in `simulation_runs.n_locked`. The normals are still drawn for every column and only the locked columns are overwritten, so every other starter's draws are bit-identical to an unlocked run: the model links only players of the same NFL team, and a final game fixes all of its players at once. A game still in progress does not stop the run; its players are simulated as unplayed and the step warns, naming the game.
 
-**Matchups.** The week's pairs from `league.db.matchups`. From `playoff_week_start` on, only the rosters Sleeper gives a matchup that week, the teams still playing, are simulated.
+**Matchups.** The week's pairs, from `pipeline/bracket.py::week_pairs`, the one rule the simulate, odds and validate steps share. Before `playoff_week_start` they are `league.db.matchups` paired by `matchup_id_number`. From `playoff_week_start` on they are only the games on the road to the title, read from Sleeper's winners bracket (`league.db.winners_bracket`, stored by the league step): a game counts when each side is a first-round seed or the winner of a game that counts, so round one is the `playoff_teams` seeds, round two the semifinals and round three the final, and the games for 3rd, 5th and 7th place and the consolation matchups Sleeper gives the other teams are left out. Only those rosters are simulated and priced. A round whose teams Sleeper has not set yet stops the step, naming the game: rerun the league step once last week is final.
 
 ## 4. Markets
 
@@ -212,7 +212,7 @@ The pairwise margin table lets the analytics page compare any two teams, not jus
 
 ## 6. Playoff odds
 
-The `playoffs` step (`pipeline/steps/playoffs.py`) simulates every week left in the regular season and the playoff weeks after it, 20,000 seasons per run, prices three futures from them through the win rules in `pipeline/markets.py` ([§4](#4-markets)), and stores the run's simulated seasons.
+The `playoffs` step (`pipeline/steps/playoffs.py`) simulates every week left in the regular season and the playoff weeks after it, 20,000 seasons per run, prices the futures from them through the win rules in `pipeline/markets.py` ([§4](#4-markets)), and stores the run's simulated seasons.
 
 1. **Current week.** The first 20,000 draws of the simulate step's latest run for the week, paired by `league.db.matchups`.
 2. **Each later week** (`week + 1` to `playoff_week_start − 1`, then one week per playoff round from `playoff_week_start`):
@@ -237,7 +237,18 @@ The step fails unless make playoffs' YES side sums to `playoff_teams` and first 
 
 **Simulated seasons.** The step also stores the seasons it priced in `odds.db.simulation_standings`, the futures counterpart of the score matrix: one row per simulation run, under that run's `run_id`, holding every simulated season's finishing places and its champion. `encode_standings(positions, champions)` in `pipeline/markets.py` packs them as uint8, n_sims × (n_teams + 1), each season's place for every roster (1 is first) in `roster_ids` order and then its champion's column, zlib-compressed: 20,000 × 13 bytes is 260 KB before compression. A rerun of the step for the same simulation run replaces the row. Publish appends it to production beside the score matrices ([04](04-data-model.md#publishing-map)), and the app prices a futures parlay on it, season by season ([06](06-betting-lifecycle.md#parlays)).
 
-Limits: weeks are independent draws from today's rosters, so trades, waiver moves and injuries after today are not modeled beyond the horizon discount. The step refuses, naming the setting, a league with divisions (division winners would change who makes the playoffs), a `playoff_seed_type` other than 0 (reseeding), a `playoff_round_type` other than 0 (two-week rounds), and a `playoff_teams` that is not a power of two (a bracket with byes). From `playoff_week_start` on the step writes nothing and warns that the playoffs have started, so no futures, the champion included, are priced during the playoffs.
+Limits: weeks are independent draws from today's rosters, so trades, waiver moves and injuries after today are not modeled beyond the horizon discount. The step refuses, naming the setting, a league with divisions (division winners would change who makes the playoffs), a `playoff_seed_type` other than 0 (reseeding), a `playoff_round_type` other than 0 (two-week rounds), and a `playoff_teams` that is not a power of two (a bracket with byes). From `playoff_week_start` on, see [In the playoffs](#in-the-playoffs).
+
+### In the playoffs
+
+Once the regular season ends the standings are final, so make playoffs, first place and last place are decided and only the champion is priced, each run, on the bracket as it stands:
+
+1. **Seeds.** The final standings from each roster's record (it must show `playoff_week_start − 1` games for every roster, else the step stops and asks for the league step), ranked as in step 3, seed the bracket as in step 4.
+2. **Check against Sleeper.** Replaying the bracket on the playoff weeks already played must give, round by round up to the current one, the pairs of Sleeper's winners bracket ([§3](#3-monte-carlo-simulation)); otherwise the step stops, naming the round and both sets of pairs. In 2026 the seeds give round one's 7v12, 6v8, 5v3 and 1v4.
+3. **Weeks.** Playoff weeks already played count at their actual points from `league.db.matchups`, the same in every simulation; the current week is the simulate step's latest run, which drew only the teams still alive; each later playoff week is projected and drawn as in step 2.
+4. **Write.** `betting_odds_champion` (a team already out has chance 0 and no row), `standings_probability_matrix` with every team at its final place, and the run's `simulation_standings` row, every simulated season holding the final standings and its champion. The make-playoffs, first-place and last-place tables get no rows for the week, so the app no longer lists or quotes them ([05](05-web-app.md)); their bets were settled from the final standings. No chart is drawn.
+
+A futures parlay in the playoffs could only pair champion with champion, which the app refuses as two legs from one market, so the stored seasons serve single champion quotes and keep validate's checks the same in every week.
 
 ## 7. Prediction accuracy
 

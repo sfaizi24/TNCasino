@@ -36,6 +36,7 @@ def sleeper(monkeypatch):
         f"/league/{LEAGUE_ID}/users": load("users.json"),
         f"/league/{LEAGUE_ID}/rosters": load("rosters.json"),
         "/players/nfl": load("players.json"),
+        f"/league/{LEAGUE_ID}/winners_bracket": None,
     }
     for week in range(1, 5):
         responses[f"/league/{LEAGUE_ID}/matchups/{week}"] = load("matchups_w3.json")
@@ -63,6 +64,7 @@ def test_run_mirrors_the_league_and_schedule(settings, sleeper):
         "n_users": 12,
         "n_rosters": 12,
         "n_matchup_rows": 48,
+        "n_bracket_games": 0,
         "n_transactions": 36,
         "n_players": 28,
         "n_stat_rows": 600,
@@ -130,6 +132,32 @@ def test_list_fields_round_trip_as_json(settings, sleeper):
     assert json.loads(player["fantasy_positions"]) == ["RB"]
     transaction = conn.execute("SELECT * FROM transactions WHERE adds = ?", (json.dumps({"9228": 11}),)).fetchone()
     assert json.loads(transaction["settings"]) == {"seq": 3, "waiver_bid": 45}
+
+
+def test_the_winners_bracket_is_stored_game_by_game(settings, sleeper):
+    sleeper[f"/league/{LEAGUE_ID}/winners_bracket"] = [
+        {"r": 1, "m": 1, "t1": 7, "t2": 12, "w": 7, "l": 12},
+        {"r": 1, "m": 2, "t1": 1, "t2": 4},
+        {"r": 2, "m": 3, "t1": 7, "t2": None, "t1_from": {"w": 1}, "t2_from": {"w": 2}, "p": 1},
+    ]
+
+    result = run_league(settings)
+    run_league(settings)
+
+    assert result.summary["n_bracket_games"] == 3
+    conn = connect(settings, "league")
+    rows = [dict(row) for row in conn.execute("SELECT * FROM winners_bracket ORDER BY match_id")]
+    assert len(rows) == 3
+    assert (rows[0]["round"], rows[0]["team1"], rows[0]["team2"], rows[0]["winner"], rows[0]["loser"]) == (
+        1,
+        7,
+        12,
+        7,
+        12,
+    )
+    assert json.loads(rows[0]["team1_from"]) is None
+    assert json.loads(rows[2]["team2_from"]) == {"w": 2}
+    assert (rows[2]["team1"], rows[2]["team2"], rows[2]["placement"]) == (7, None, 1)
 
 
 def test_teams_without_a_game_are_on_bye(settings, sleeper, monkeypatch):

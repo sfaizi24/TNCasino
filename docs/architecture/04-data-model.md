@@ -36,6 +36,7 @@ Written by the `league` step, which mirrors Sleeper and the ESPN schedule, and b
 | `users` | user_id* | 12 | Sleeper users: `username`, `display_name` (the **owner** key used everywhere else) |
 | `rosters` | (roster_id*, league_id*) | 22 | Team per league: `owner_id` → users, `team_name`, record, points, JSON player lists. Holds rows from more than one league ID. |
 | `matchups` | matchup_id* (`{league}_{week}_{roster}`) | 192 | One row per team per week: `week`, `roster_id`, `matchup_id_number` (the two teams sharing it play each other), `points` |
+| `winners_bracket` | (league_id*, match_id*) | 12 | Sleeper's `/league/{id}/winners_bracket`, replaced on every `league` run: `round`, `team1`/`team2` (roster ids, NULL until set), `team1_from`/`team2_from` (JSON such as `{"w": 1}`, the winner or loser of an earlier game), `winner`, `loser`, `placement`. Read by `pipeline/bracket.py` for the playoff weeks' title games. Not published. |
 | `nfl_players` | player_id* | 3,968 | Sleeper player master: name, position, team, `injury_status`, etc. Replaced on every `league` run. The 2025 copy is an end-of-season snapshot (last refreshed 2025-12-17, for week 16), so its `team` is each player's end-of-season team. |
 | `nfl_schedules` | (season*, week*, team*) | 576 | Per team per week: `opponent`, `is_home`, `is_bye`, `game_date`. The 2025 rows were written by the retired notebooks from hardcoded bye weeks and converted by `migrate-legacy`; they carry only `is_bye` (`is_home` is 0, the rest NULL). |
 | `player_stats` | stat_id* | 36,052 | Actual weekly stats; `pts_ppr` is used for accuracy analysis |
@@ -79,7 +80,7 @@ The `simulate` step writes each run's draws to `sims/{season}/wk{week}/{run_id}.
 
 ## Validation before publish
 
-The `validate` step runs after `odds` and `playoffs` and before `publish`, and writes nothing. It reads the week's rows, each odds table at the run `publish` would upload, and logs every check as `name: status - detail`. Any `fail` stops the run before `publish`; a `warn` becomes a step warning. The teams in play are the week's matchup rosters (in the playoffs only those with a game), or every roster while league.db has no matchups for the week.
+The `validate` step runs after `odds` and `playoffs` and before `publish`, and writes nothing. It reads the week's rows, each odds table at the run `publish` would upload, and logs every check as `name: status - detail`. Any `fail` stops the run before `publish`; a `warn` becomes a step warning. The teams in play are the week's matchup rosters, or every roster while league.db has no matchups for the week; in the playoffs they are the teams of the week's title games from `pipeline/bracket.py` ([03](03-modeling-and-odds.md#3-monte-carlo-simulation)).
 
 | Check | Fails when |
 |---|---|
@@ -92,8 +93,8 @@ The `validate` step runs after `odds` and `playoffs` and before `publish`, and w
 | `curves` | a team in play has no distribution curve (or a team without a game has one), or an ordered pair of teams in play has no margin curve |
 | `simulation_draws` | the week has no simulation run, or its Parquet file is missing or does not hold `n_sims × n_teams` rows |
 | `odds_run` | the odds were priced from an older simulation than the week's latest |
-| `frozen_tables` | a table Flask reads for the week has no rows; a missing standings matrix (the playoffs step has not run) only warns, and only before `playoff_week_start`; an empty futures market is fine |
-| `standings_matrix` | before `playoff_week_start`, the week's futures carry a `run_id` with no `simulation_standings` row, or that row's `standings` does not decode to `n_sims × n_teams` places and champions, or holds a place outside 1 to `n_teams` or a champion outside its teams |
+| `frozen_tables` | a table Flask reads for the week has no rows; a missing standings matrix (the playoffs step has not run) only warns; an empty futures market is fine, as are the standings futures in the playoffs |
+| `standings_matrix` | the week's futures carry a `run_id` with no `simulation_standings` row, or that row's `standings` does not decode to `n_sims × n_teams` places and champions, or holds a place outside 1 to `n_teams` or a champion outside its teams |
 | `owners` | an owner name in the lineups, odds or curves is not a league user's display name or username |
 | `unique_orderings` | a team O/U owner or a moneyline matchup repeats, which breaks Flask's pairing of rows by position |
 

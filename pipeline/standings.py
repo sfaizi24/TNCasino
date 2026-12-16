@@ -78,10 +78,15 @@ def play_round(bracket: np.ndarray, seed_scores: np.ndarray) -> np.ndarray:
     return np.where(first_scores > second_scores, first, np.where(second_scores > first_scores, second, higher_seed))
 
 
-def play_bracket(seeds: np.ndarray, weeks: list[np.ndarray]) -> np.ndarray:
-    """Each sim's champion as a column: the seeds play one round a week, given as that week's scores by column,
-    with no byes and no reseeding."""
+def play_rounds(seeds: np.ndarray, weeks: list[np.ndarray]) -> np.ndarray:
+    """alive[sim]: the columns still in after the seeds play one round a week, given as that week's scores by
+    column, in bracket order, so neighbours meet next. No byes and no reseeding."""
     bracket = np.tile(np.array(bracket_order(seeds.shape[1])) - 1, (len(seeds), 1))
     for scores in weeks:
         bracket = play_round(bracket, np.take_along_axis(scores, seeds, axis=1))
-    return np.take_along_axis(seeds, bracket, axis=1)[:, 0]
+    return np.take_along_axis(seeds, bracket, axis=1)
+
+
+def play_bracket(seeds: np.ndarray, weeks: list[np.ndarray]) -> np.ndarray:
+    """Each sim's champion as a column, once every round is played."""
+    return play_rounds(seeds, weeks)[:, 0]

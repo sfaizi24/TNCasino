@@ -10,6 +10,7 @@ import pandas as pd
 from scipy.stats import gaussian_kde
 
 from pipeline import charts, markets
+from pipeline.bracket import week_pairs
 from pipeline.runner import StepContext, StepResult, timestamp, utc_now
 from pipeline.settings import Settings
 
@@ -202,17 +203,8 @@ def load_teams(ctx: StepContext) -> pd.DataFrame:
 
 
 def load_matchups(ctx: StepContext) -> list[tuple[int, int]]:
-    """The week's head-to-head pairs, lower roster_id first as notebook 07 ordered them."""
-    rows = ctx.db("league").execute(
-        "SELECT matchup_id_number, roster_id FROM matchups "
-        "WHERE league_id = ? AND week = ? AND matchup_id_number IS NOT NULL "
-        "ORDER BY matchup_id_number, roster_id",
-        (ctx.settings.league_id, ctx.settings.week),
-    )
-    rosters_by_matchup = {}
-    for row in rows:
-        rosters_by_matchup.setdefault(row["matchup_id_number"], []).append(row["roster_id"])
-    return [tuple(rosters) for rosters in rosters_by_matchup.values() if len(rosters) == 2]
+    """The week's head-to-head pairs, lower roster_id first; in the playoffs only the title games."""
+    return week_pairs(ctx.db("league"), ctx.settings.league_id, ctx.settings.week)
 
 
 def probability_to_american_odds(prob: float) -> str | None:

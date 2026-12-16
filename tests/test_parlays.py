@@ -415,7 +415,8 @@ def test_a_futures_side_without_odds_is_not_offered():
 
 
 def test_a_futures_run_without_stored_standings_is_not_offered():
-    db.session.execute(text("DELETE FROM simulation_standings"))
+    # The week's stored seasons belong to another run, so the quoted run has none.
+    db.session.execute(text("UPDATE simulation_standings SET run_id = '2026w10-20261110T120000'"))
     db.session.commit()
 
     assert _refusal([ALICE_IN, BOB_IN]) == ("Not offered", "no_price", ())

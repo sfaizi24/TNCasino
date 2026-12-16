@@ -10,6 +10,7 @@ from pipeline.db import connect
 from pipeline.runner import StepContext, StepResult
 from pipeline.settings import Settings
 from pipeline.steps import odds, simulate
+from tests.pipeline.test_bracket import sleeper_bracket, write_league
 
 FIXTURES = Path(__file__).parent / "fixtures" / "simulate"
 SIMULATION_RUN_ID = "2026w04-20260929T140000"
@@ -106,17 +107,6 @@ def write_simulation(settings: Settings, draws: dict[int, np.ndarray], run_id: s
         simulate.record_run(ctx, len(roster_ids), draws_path)
 
 
-def write_league(settings: Settings, matchups: list[tuple[int, int | None]]) -> None:
-    conn = connect(settings, "league")
-    conn.execute("CREATE TABLE matchups (league_id TEXT, week INTEGER, roster_id INTEGER, matchup_id_number INTEGER)")
-    conn.executemany(
-        "INSERT INTO matchups VALUES (?, ?, ?, ?)",
-        [(settings.league_id, settings.week, roster_id, matchup_id) for roster_id, matchup_id in matchups],
-    )
-    conn.commit()
-    conn.close()
-
-
 def write_lineups(settings: Settings, roster_ids: list[int]) -> None:
     rows = [
         {
@@ -142,9 +132,14 @@ def write_lineups(settings: Settings, roster_ids: list[int]) -> None:
     conn.close()
 
 
-def write_week(settings: Settings, draws: dict[int, np.ndarray], matchups: list[tuple[int, int | None]] = ()) -> None:
+def write_week(
+    settings: Settings,
+    draws: dict[int, np.ndarray],
+    matchups: list[tuple[int, int | None]] = (),
+    bracket: list[dict] = (),
+) -> None:
     write_simulation(settings, draws)
-    write_league(settings, matchups)
+    write_league(settings, bracket, matchups)
     write_lineups(settings, sorted(draws))
 
 
@@ -411,6 +406,24 @@ def test_a_week_without_matchups_prices_only_the_team_markets(settings):
     assert read_rows(settings, "betting_odds_matchup_ou", "matchup") == []
     assert len(read_rows(settings, "betting_odds_team_ou", "team_id")) == 4
     assert result.summary["favourites"] == []
+
+
+def test_a_semifinal_week_prices_only_the_games_on_the_road_to_the_title(settings):
+    settings = replace(settings, week=16)
+    draws = head_to_head_draws()
+    semifinalists = {1: draws[1], 5: draws[2], 2: draws[3], 6: draws[4]}
+    # Sleeper pairs every roster, the game for fifth place and the consolation games among them.
+    matchups = [(1, 1), (5, 1), (2, 2), (6, 2), (8, 3), (4, 3), (7, 4), (3, 4), (9, 5), (10, 5)]
+    write_week(settings, semifinalists, matchups, sleeper_bracket(decided=[1, 2, 3, 4]))
+
+    run_odds(settings)
+
+    moneylines = read_rows(settings, "betting_odds_matchup_ml", "matchup")
+    assert pick(moneylines, "team1_id", "team2_id", "team1_win_prob", "team2_win_prob") == [
+        (1, 5, 0.5, 0.4),
+        (2, 6, 0.75, 0.25),
+    ]
+    assert len(read_rows(settings, "betting_odds_team_ou", "team_id")) == 4
 
 
 def test_odds_needs_a_simulation_of_the_week(settings):

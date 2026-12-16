@@ -222,7 +222,8 @@ def get_lowest_scorer():
 
 
 def _futures_rows(market_name):
-    """The latest futures run, which is the highest week published for the latest season."""
+    """The market's rows from the latest futures run, the highest week in simulation_standings. A market the run
+    no longer prices, as the standings futures once the regular season ends, lists nothing."""
     table = f"betting_odds_{market_name}"
     # Make playoffs is the one futures market with a second side, NO.
     no_side = ", no_probability, no_american_odds" if market_name == "make_playoffs" else ""
@@ -231,7 +232,7 @@ def _futures_rows(market_name):
         SELECT season, week, team_id, run_id, owner, probability, american_odds{no_side}
         FROM {table}
         WHERE season = (SELECT MAX(season) FROM {table})
-          AND week = (SELECT MAX(week) FROM {table} WHERE season = (SELECT MAX(season) FROM {table}))
+          AND week = (SELECT MAX(week) FROM simulation_standings WHERE season = (SELECT MAX(season) FROM {table}))
         ORDER BY probability DESC
         """
     )

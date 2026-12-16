@@ -9,7 +9,7 @@ from app.database import db
 from app.markets import Market, MarketError, Quote
 from app.routes.helpers import query_analytics
 from pipeline.markets import encode_totals
-from tests.conftest import RUN_ID, SEEDED_TOTALS
+from tests.conftest import RUN_ID, SEEDED_TOTALS, publish_futures_run
 
 KEYS = [
     ("2026-w04-moneyline-1v4", Market("moneyline", 2026, 4, (1, 4))),
@@ -182,11 +182,30 @@ def test_futures_are_quoted_from_the_highest_published_week(seeded_analytics, db
             "VALUES ('2026w12-20261124T140000', 12, 2026, 1, 'Alice A', 0.55, '-122')"
         )
     )
+    publish_futures_run(db_session.session, "2026w12-20261124T140000", 12)
     market = markets.parse_key(f"2026-{name}")
 
     assert markets.find_quote(market, "1").run_id == "2026w12-20261124T140000"
     with pytest.raises(MarketError, match="Unknown selection"):
         markets.find_quote(market, "2")
+
+
+@pytest.mark.parametrize(("name", "selection"), [("make_playoffs-1", "yes"), ("first_place", "1"), ("last_place", "4")])
+def test_a_standings_future_the_latest_futures_run_no_longer_prices_is_not_quoted(
+    seeded_analytics, db_session, name, selection
+):
+    """The playoffs' first run prices only champion, so week 10's standings futures are closed."""
+    db_session.session.execute(
+        text(
+            "INSERT INTO betting_odds_champion (run_id, week, season, team_id, owner, probability, american_odds) "
+            "VALUES ('2026w15-20261215T140000', 15, 2026, 1, 'Alice A', 0.55, '-122')"
+        )
+    )
+    publish_futures_run(db_session.session, "2026w15-20261215T140000", 15)
+
+    with pytest.raises(MarketError, match="Unknown market"):
+        markets.find_quote(markets.parse_key(f"2026-{name}"), selection)
+    assert markets.find_quote(markets.parse_key("2026-champion"), "1").run_id == "2026w15-20261215T140000"
 
 
 def test_both_sides_of_make_playoffs_are_quoted_from_the_highest_published_week(seeded_analytics, db_session):
@@ -197,6 +216,7 @@ def test_both_sides_of_make_playoffs_are_quoted_from_the_highest_published_week(
             "VALUES ('2026w12-20261124T140000', 12, 2026, 1, 'Alice A', 0.55, '-122', 0.45, '+122')"
         )
     )
+    publish_futures_run(db_session.session, "2026w12-20261124T140000", 12)
     market = markets.parse_key("2026-make_playoffs-1")
 
     assert markets.find_quote(market, "yes") == Quote("2026w12-20261124T140000", "-122", 0.55, None)

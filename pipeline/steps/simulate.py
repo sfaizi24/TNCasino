@@ -6,6 +6,7 @@ from datetime import datetime
 import numpy as np
 import pandas as pd
 
+from pipeline.bracket import week_pairs
 from pipeline.db import ensure_columns
 from pipeline.model.params import load_params
 from pipeline.model.sampling import simulate_teams
@@ -111,24 +112,21 @@ def load_starters(ctx: StepContext) -> pd.DataFrame:
     )
     league = load_league_settings(ctx.db("league"), settings.league_id)
     if settings.week >= league.playoff_week_start:
-        starters = starters[starters["roster_id"].isin(playoff_roster_ids(ctx))]
+        starters = starters[starters["roster_id"].isin(teams_alive(ctx))]
     if starters.empty:
         raise LookupError(
             f"no starters to simulate for season {settings.season} week {settings.week}: "
-            "team_lineups has none, or no roster has a playoff matchup"
+            "team_lineups has none, or none of them is still alive for the title"
         )
 
     starters = starters.assign(slot_rank=starters["slot"].map(SLOT_RANK))
     return starters.sort_values(["roster_id", "slot_rank"], ignore_index=True)
 
 
-def playoff_roster_ids(ctx: StepContext) -> list[int]:
-    """Rosters with a game this playoff week; Sleeper leaves matchup_id empty for teams without one."""
-    rows = ctx.db("league").execute(
-        "SELECT roster_id FROM matchups WHERE league_id = ? AND week = ? AND matchup_id_number IS NOT NULL",
-        (ctx.settings.league_id, ctx.settings.week),
-    )
-    return [row["roster_id"] for row in rows]
+def teams_alive(ctx: StepContext) -> list[int]:
+    """The rosters in this playoff week's title games; consolation and placement games are not simulated."""
+    pairs = week_pairs(ctx.db("league"), ctx.settings.league_id, ctx.settings.week)
+    return [roster_id for pair in pairs for roster_id in pair]
 
 
 def save_draws(settings: Settings, run_id: str, draws: np.ndarray, roster_ids: list[int]) -> str:
@@ -167,10 +165,14 @@ def games_in_progress(ctx: StepContext) -> list[str]:
 
 
 def fewest_games_played(ctx: StepContext) -> int:
-    """The week the standings are complete through: Sleeper adds a week's results only once the week is over."""
+    """The week the standings are complete through: Sleeper adds a week's results only once the week is over. Its
+    records stop at the regular season, so each playoff week before this one counts too: the bracket has set this
+    week's games, so last week's are final."""
+    settings = ctx.settings
     query = "SELECT MIN(wins + losses + ties) FROM rosters WHERE league_id = ?"
-    (played,) = ctx.db("league").execute(query, (ctx.settings.league_id,)).fetchone()
-    return played
+    (played,) = ctx.db("league").execute(query, (settings.league_id,)).fetchone()
+    playoff_week_start = load_league_settings(ctx.db("league"), settings.league_id).playoff_week_start
+    return played + max(0, settings.week - playoff_week_start)
 
 
 def record_run(

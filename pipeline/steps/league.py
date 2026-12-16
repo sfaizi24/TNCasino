@@ -1,5 +1,5 @@
-"""League step: mirror the Sleeper league, its players and weekly stats into league.db, and build the season's NFL
-schedule, byes included, from ESPN's scoreboard."""
+"""League step: mirror the Sleeper league, its winners bracket, players and weekly stats into league.db, and build the
+season's NFL schedule, byes included, from ESPN's scoreboard."""
 
 import json
 import sqlite3
@@ -97,6 +97,24 @@ CREATE TABLE IF NOT EXISTS transactions (
   FOREIGN KEY (league_id) REFERENCES leagues(league_id)
 );
 CREATE INDEX IF NOT EXISTS idx_transactions_league ON transactions(league_id);
+"""
+
+# Sleeper's winners bracket, a row per game: t1 and t2 are roster ids, t1_from and t2_from name the game each side
+# comes from, w and l are set once the game is decided and p is the place it settles. Empty until the playoffs are set.
+BRACKET_TABLE = """
+CREATE TABLE IF NOT EXISTS winners_bracket (
+  league_id TEXT NOT NULL,
+  match_id INTEGER NOT NULL,
+  round INTEGER NOT NULL,
+  team1 INTEGER,
+  team2 INTEGER,
+  team1_from TEXT,
+  team2_from TEXT,
+  winner INTEGER,
+  loser INTEGER,
+  placement INTEGER,
+  PRIMARY KEY (league_id, match_id)
+);
 """
 
 SCHEDULE_TABLE = """
@@ -274,15 +292,18 @@ def run(ctx: StepContext) -> StepResult:
     users = sleeper_get(f"/league/{league_id}/users")
     rosters = sleeper_get(f"/league/{league_id}/rosters")
     matchups = {week: sleeper_get(f"/league/{league_id}/matchups/{week}") for week in weeks}
+    bracket = sleeper_get(f"/league/{league_id}/winners_bracket") or []
     transactions = [row for week in weeks for row in sleeper_get(f"/league/{league_id}/transactions/{week}")]
     stats = {week: sleeper_get(f"/stats/nfl/regular/{settings.season}/{week}") for week in played_weeks}
     players = player_rows(sleeper_get("/players/nfl"))
     schedule = fetch_schedule(settings.season, timestamp(utc_now()))
 
     conn = ctx.db("league")
-    conn.executescript(MIRROR_TABLES + SCHEDULE_TABLE)
+    conn.executescript(MIRROR_TABLES + BRACKET_TABLE + SCHEDULE_TABLE)
     write_league(conn, league, users, rosters)
     write_matchups(conn, league_id, matchups)
+    conn.execute("DELETE FROM winners_bracket WHERE league_id = ?", (league_id,))
+    insert_rows(conn, "winners_bracket", [bracket_row(league_id, game) for game in bracket])
     insert_rows(conn, "transactions", [transaction_row(league_id, row) for row in transactions], replace=True)
     write_player_stats(conn, settings.season, stats)
     conn.execute("DELETE FROM nfl_players")
@@ -304,6 +325,7 @@ def run(ctx: StepContext) -> StepResult:
         "n_users": len(users),
         "n_rosters": len(rosters),
         "n_matchup_rows": sum(len(rows) for rows in matchups.values()),
+        "n_bracket_games": len(bracket),
         "n_transactions": len(transactions),
         "n_players": len(players),
         "n_stat_rows": sum(len(rows) for rows in stats.values()),
@@ -450,6 +472,21 @@ def matchup_row(league_id: str, week: int, matchup: dict) -> dict:
     row["week"] = week
     row["matchup_id_number"] = matchup["matchup_id"]
     return row
+
+
+def bracket_row(league_id: str, game: dict) -> dict:
+    return {
+        "league_id": league_id,
+        "match_id": game["m"],
+        "round": game["r"],
+        "team1": game.get("t1"),
+        "team2": game.get("t2"),
+        "team1_from": json.dumps(game.get("t1_from")),
+        "team2_from": json.dumps(game.get("t2_from")),
+        "winner": game.get("w"),
+        "loser": game.get("l"),
+        "placement": game.get("p"),
+    }
 
 
 def transaction_row(league_id: str, transaction: dict) -> dict:

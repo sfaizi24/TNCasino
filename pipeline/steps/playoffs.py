@@ -7,6 +7,10 @@ date, and its seeds play the bracket on the playoff weeks' scores. The markets a
 on those simulated seasons, which are stored as the run's standings matrix so the app can price futures parlays on
 them. Make playoffs is priced YES and NO for every team; first place, last place and champion for every team at its fair odds,
 however long the shot: only a result the sims never produce, or always produce, has no price.
+
+Once the playoffs start, the standings are final and only champion is left. It is priced on the bracket as it
+stands: the seeds from the final standings, checked against Sleeper's winners bracket, the playoff weeks already
+played at their actual points, the current week from the simulate step's draws and the later rounds simulated here.
 """
 
 import json
@@ -19,7 +23,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 import pandas as pd
 
-from pipeline import markets, playoff_charts, standings
+from pipeline import bracket, markets, playoff_charts, standings
 from pipeline.model.params import load_params
 from pipeline.model.sampling import simulate_teams
 from pipeline.runner import StepContext, StepResult, delete_source_projections, print_table, timestamp, utc_now
@@ -27,7 +31,7 @@ from pipeline.settings import sleeper_get
 from pipeline.sources import SOURCE_NAMES, load_source
 from pipeline.sources.base import ProjectionSource
 from pipeline.steps import clean, lineups, match, odds, scrape, stats
-from pipeline.steps.league import insert_rows, load_league_settings
+from pipeline.steps.league import LeagueSettings, insert_rows, load_league_settings
 
 NAME = "playoffs"
 
@@ -107,6 +111,7 @@ FUTURES_DDL = (
     + SIMULATION_STANDINGS_DDL
 )
 
+ACTUAL_POINTS = "SELECT roster_id, points FROM matchups WHERE league_id = ? AND week = ?"
 # Sleeper keeps a roster's points as whole points plus hundredths; notebook 09 added the hundredths unscaled.
 RECORDS = """
 SELECT roster_id, wins, losses, ties, fpts + fpts_decimal / 100.0 AS points
@@ -139,13 +144,12 @@ def run(ctx: StepContext) -> StepResult:
     started = time.perf_counter()
     league_conn = ctx.db("league")
     league = load_league_settings(league_conn, settings.league_id)
-    if settings.week >= league.playoff_week_start:
-        return StepResult({}, warnings=["playoffs have started; no futures markets"])
     refuse_unsupported_league(read_sleeper_settings(league_conn, settings.league_id))
+    if settings.week >= league.playoff_week_start:
+        return price_champion(ctx, league, started)
 
     season_weeks = list(range(settings.week + 1, league.playoff_week_start))
-    rounds = int(math.log2(league.playoff_teams))
-    playoff_weeks = list(range(league.playoff_week_start, league.playoff_week_start + rounds))
+    playoff_weeks = playoff_weeks_of(league)
     future_weeks = season_weeks + playoff_weeks
     refuse_weeks_already_run(ctx.db("projections"), settings.season, future_weeks)
 
@@ -177,12 +181,7 @@ def run(ctx: StepContext) -> StepResult:
         "betting_odds_champion": market_rows(teams, chances["champion"]),
         "standings_probability_matrix": matrix_rows(teams, standings.position_counts(positions), n_sims),
     }
-    standings_row = {
-        "n_sims": n_sims,
-        "playoff_teams": league.playoff_teams,
-        "roster_ids": ",".join(str(team.roster_id) for team in teams),
-        "standings": markets.encode_standings(positions, champions),
-    }
+    standings_row = simulated_seasons(teams, positions, champions, league.playoff_teams)
     save_tables(ctx, simulation["run_id"], tables, standings_row)
     ctx.log(f"simulation_standings: {len(standings_row['standings']) / 1024:.1f} KB for run {simulation['run_id']}")
     print_futures(teams, chances)
@@ -207,6 +206,108 @@ def run(ctx: StepContext) -> StepResult:
         "elapsed_s": round(time.perf_counter() - started, 2),
     }
     return StepResult(summary, warnings, written)
+
+
+def price_champion(ctx: StepContext, league: LeagueSettings, started: float) -> StepResult:
+    """Champion on the bracket as it stands; the standings futures closed with the regular season, so only the
+    standings matrix, every team at its final place, is written beside it."""
+    settings = ctx.settings
+    league_conn = ctx.db("league")
+    playoff_weeks = playoff_weeks_of(league)
+    played_weeks = [week for week in playoff_weeks if week < settings.week]
+    later_weeks = [week for week in playoff_weeks if week > settings.week]
+    refuse_weeks_already_run(ctx.db("projections"), settings.season, later_weeks)
+
+    teams = lineups.load_teams(league_conn, settings.league_id, league.waiver_budget)
+    columns = {team.roster_id: column for column, team in enumerate(teams)}
+    records = record_to_date(league_conn, settings.league_id, list(columns))
+    final = final_regular_season(records, league.playoff_week_start)
+    seeds = standings.playoff_seeds(final, league.playoff_teams)
+    played = [actual_scores(league_conn, settings.league_id, week, columns) for week in played_weeks]
+    check_bracket(seeds, played, list(columns), bracket.load_bracket(league_conn, settings.league_id))
+
+    simulation = odds.latest_simulation(ctx)
+    current_week = simulated_current_week(ctx, simulation, columns)
+    n_sims = len(current_week.scores)
+    try:
+        scores, projections, warnings = simulate_future_weeks(ctx, later_weeks, league.slots, teams, columns, n_sims)
+    finally:
+        clear_future_weeks(ctx.db("projections"), settings.season, later_weeks)
+    weeks = [np.tile(week, (n_sims, 1)) for week in played]
+    weeks += [current_week.scores, *(scores[week] for week in later_weeks)]
+    champions = standings.play_bracket(np.tile(seeds, (n_sims, 1)), weeks)
+    positions = np.tile(final, (n_sims, 1))
+    chances = futures_chances(positions, champions, league.playoff_teams)
+    check_totals(chances, league.playoff_teams)
+    tables = {
+        "betting_odds_champion": market_rows(teams, chances["champion"]),
+        "standings_probability_matrix": matrix_rows(teams, standings.position_counts(positions), n_sims),
+    }
+    standings_row = simulated_seasons(teams, positions, champions, league.playoff_teams)
+    save_tables(ctx, simulation["run_id"], tables, standings_row)
+    print_futures(teams, chances)
+
+    summary = {
+        "future_weeks": later_weeks,
+        "playoff_weeks": playoff_weeks,
+        "projections": projections,
+        "champion": leaders(pd.Series(chances["champion"], index=[team.owner for team in teams])),
+        "n_sims": n_sims,
+        "standings_bytes": len(standings_row["standings"]),
+        "elapsed_s": round(time.perf_counter() - started, 2),
+    }
+    return StepResult(summary, warnings)
+
+
+def playoff_weeks_of(league: LeagueSettings) -> list[int]:
+    rounds = int(math.log2(league.playoff_teams))
+    return list(range(league.playoff_week_start, league.playoff_week_start + rounds))
+
+
+def final_regular_season(records: pd.DataFrame, playoff_week_start: int) -> np.ndarray:
+    """positions[0, team]: the final regular-season standings, once every roster's record holds every week."""
+    games_played = sorted(set(records["wins"] + records["losses"] + records["ties"]))
+    if games_played != [playoff_week_start - 1]:
+        played = ", ".join(str(games) for games in games_played)
+        raise RuntimeError(f"rosters show {played} games played, not {playoff_week_start - 1}; rerun the league step")
+    return standings.finishing_positions(
+        records[["wins"]].to_numpy().T, records[["ties"]].to_numpy().T, records[["points"]].to_numpy().T
+    )
+
+
+def actual_scores(conn: sqlite3.Connection, league_id: str, week: int, columns: dict[int, int]) -> np.ndarray:
+    """scores[0, team]: a week already played, at the points Sleeper scored it."""
+    scores = np.zeros((1, len(columns)))
+    for row in conn.execute(ACTUAL_POINTS, (league_id, week)):
+        scores[0, columns[row["roster_id"]]] = row["points"]
+    return scores
+
+
+def check_bracket(
+    seeds: np.ndarray, played: list[np.ndarray], roster_ids: list[int], games: list[bracket.Game]
+) -> None:
+    """The seeds and the weeks played must replay into Sleeper's bracket, round by round up to the current one;
+    otherwise the champion would be priced on a bracket the league is not playing."""
+    for round_number in range(1, len(played) + 2):
+        alive = [roster_ids[column] for column in standings.play_rounds(seeds, played[: round_number - 1])[0]]
+        replayed = sorted(tuple(sorted(alive[index : index + 2])) for index in range(0, len(alive), 2))
+        shown = sorted(bracket.title_pairs(games, round_number))
+        if replayed != shown:
+            raise RuntimeError(
+                f"round {round_number}: the standings and results pair {replayed}, but Sleeper's bracket has {shown}"
+            )
+
+
+def simulated_seasons(
+    teams: list[lineups.Team], positions: np.ndarray, champions: np.ndarray, playoff_teams: int
+) -> dict:
+    """The run's simulation_standings row, which the app prices futures parlays on."""
+    return {
+        "n_sims": len(positions),
+        "playoff_teams": playoff_teams,
+        "roster_ids": ",".join(str(team.roster_id) for team in teams),
+        "standings": markets.encode_standings(positions, champions),
+    }
 
 
 def read_sleeper_settings(conn: sqlite3.Connection, league_id: str) -> dict:
