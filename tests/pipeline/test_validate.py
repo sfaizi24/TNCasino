@@ -12,7 +12,7 @@ from pipeline import markets
 from pipeline.runner import StepContext, StepFailed, StepResult
 from pipeline.settings import Settings
 from pipeline.steps import odds, playoffs, simulate, validate
-from pipeline.steps.league import MIRROR_TABLES, insert_rows
+from pipeline.steps.league import BRACKET_TABLE, MIRROR_TABLES, bracket_row, insert_rows
 from pipeline.steps.lineups import LINEUP_TABLES, ROSTER_TABLE
 
 N_SIMS = 1000
@@ -121,21 +121,31 @@ def week_settings(data_dir: Path) -> Settings:
     return Settings(season=2026, week=4, league_id="L2026", n_sims=N_SIMS, data_dir=data_dir)
 
 
-def build_week(settings: Settings, games: dict = GAMES, futures: bool = True, playoff_week_start: int = 15) -> None:
-    """A week every check passes: lineups for each roster, the simulation of the teams with a game and its odds."""
+def build_week(
+    settings: Settings,
+    games: dict = GAMES,
+    futures: bool = True,
+    playoff_week_start: int = 15,
+    bracket: list[dict] = (),
+) -> None:
+    """A week every check passes: lineups for each roster, the simulation of the teams in play and its odds."""
     with StepContext(settings, SIMULATION_RUN_ID) as ctx:
-        write_league(ctx.db("league"), settings, games, playoff_week_start)
+        write_league(ctx.db("league"), settings, games, playoff_week_start, bracket)
         write_lineups(ctx.db("projections"), settings)
         if futures:
             write_futures(ctx.db("odds"), settings)
-    with_a_game = [roster_id for roster_id, game in games.items() if game is not None]
-    write_simulation(settings, SIMULATION_RUN_ID, with_a_game or list(OWNERS))
+    in_play = [team for game in bracket for team in (game["t1"], game["t2"])]
+    in_play = in_play or [roster_id for roster_id, game in games.items() if game is not None]
+    write_simulation(settings, SIMULATION_RUN_ID, in_play or list(OWNERS))
     with StepContext(settings, SIMULATION_RUN_ID, options={"no_charts": True}, step="odds") as ctx:
         odds.run(ctx)
 
 
-def write_league(conn: sqlite3.Connection, settings: Settings, games: dict, playoff_week_start: int) -> None:
-    conn.executescript(MIRROR_TABLES + ROSTER_TABLE)
+def write_league(
+    conn: sqlite3.Connection, settings: Settings, games: dict, playoff_week_start: int, bracket: list[dict]
+) -> None:
+    conn.executescript(MIRROR_TABLES + ROSTER_TABLE + BRACKET_TABLE)
+    insert_rows(conn, "winners_bracket", [bracket_row(settings.league_id, game) for game in bracket])
     league_settings = {
         "playoff_teams": 2,
         "playoff_week_start": playoff_week_start,
@@ -386,17 +396,40 @@ def test_a_standings_matrix_that_does_not_fit_its_run_fails(settings, positions,
     assert failures["standings_matrix"] == f"run {SIMULATION_RUN_ID}'s {culprit}"
 
 
-def test_a_playoff_week_expects_odds_only_for_the_teams_with_a_game(tmp_path):
+def build_final(tmp_path) -> Settings:
+    """Week 4 as a final between rosters 1 and 2, which Sleeper pairs beside a consolation game between 3 and 4, with
+    champion the only future left."""
     settings = week_settings(tmp_path)
-    build_week(settings, games={1: 1, 2: 1, 3: None, 4: None}, futures=False, playoff_week_start=4)
+    final = [{"r": 1, "m": 1, "t1": 1, "t2": 2, "p": 1}]
+    build_week(settings, playoff_week_start=4, bracket=final)
+    for table in ["betting_odds_make_playoffs", "betting_odds_first_place", "betting_odds_last_place"]:
+        execute(settings, "odds", f"DELETE FROM {table}")
+    return settings
+
+
+def test_a_playoff_week_expects_odds_only_for_the_teams_still_alive_for_the_title(tmp_path):
+    settings = build_final(tmp_path)
 
     result = run_validate(settings)
 
     assert result.summary["n_ok"] == 13
     details = {check["name"]: check["detail"] for check in result.summary["checks"]}
-    assert details["standings_matrix"] == "no futures in week 4, so no standings matrix is needed"
+    assert details["matchup_consistency"] == "1 games and 2 team O/U lines match league.db"
     assert details["scorer_markets"] == "highest and lowest scorer price the 2 teams in play"
     assert details["lineup_slots"] == "4 rosters fill all 3 slots"
+    assert details["frozen_tables"] == "9 tables have rows for week 4; 1 futures markets offered"
+    assert details["standings_matrix"] == f"run {SIMULATION_RUN_ID}'s standings hold 1000 sims x 4 teams"
+
+
+def test_a_playoff_week_still_needs_the_champion_run_standings(tmp_path):
+    settings = build_final(tmp_path)
+    execute(settings, "odds", "DELETE FROM simulation_standings")
+
+    failures = failed_checks(settings)
+
+    assert failures == {
+        "standings_matrix": f"simulation_standings has no row for run {SIMULATION_RUN_ID}, so its futures cannot be parlayed"
+    }
 
 
 def test_a_week_without_matchups_expects_every_roster_priced(tmp_path):

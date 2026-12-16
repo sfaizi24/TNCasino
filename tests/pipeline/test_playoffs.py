@@ -605,11 +605,88 @@ def test_a_rerun_on_a_newer_simulation_replaces_the_weeks_futures_and_leaves_oth
     assert len(read_table(settings, "standings_probability_matrix")) == 16
 
 
-def test_the_futures_close_once_the_playoffs_start(settings):
-    result = run_playoffs(replace(settings, week=14))
+def start_the_playoffs(league_db, records: dict[int, tuple[int, int]], bracket_games: list[dict]) -> None:
+    """Four playoff teams over weeks 14 and 15, the regular season's thirteen weeks in the records and Sleeper's
+    winners bracket as it stands."""
+    league_db.execute("UPDATE leagues SET settings = ?", (json.dumps(LEAGUE_SETTINGS | {"playoff_teams": 4}),))
+    for roster_id, (wins, losses) in records.items():
+        set_record(league_db, roster_id, wins, losses)
+    league_db.executescript(league.BRACKET_TABLE)
+    league.insert_rows(league_db, "winners_bracket", [league.bracket_row(LEAGUE_ID, game) for game in bracket_games])
+    league_db.commit()
 
-    assert result == StepResult({}, warnings=["playoffs have started; no futures markets"])
-    assert not set(FUTURES_TABLES) & odds_tables(settings)
+
+# Seeds 1 to 4 are rosters 1 to 4; round one is 1 v 4 and 2 v 3, then the final and the game for third place.
+FINAL_RECORDS = {1: (10, 3), 2: (8, 5), 3: (6, 7), 4: (2, 11)}
+
+
+def playoff_bracket(final: tuple[int | None, int | None] = (None, None)) -> list[dict]:
+    return [
+        {"r": 1, "m": 1, "t1": 1, "t2": 4},
+        {"r": 1, "m": 2, "t1": 2, "t2": 3},
+        {"r": 2, "m": 3, "t1": final[0], "t2": final[1], "t1_from": {"w": 1}, "t2_from": {"w": 2}, "p": 1},
+        {"r": 2, "m": 4, "t1": None, "t2": None, "t1_from": {"l": 1}, "t2_from": {"l": 2}, "p": 3},
+    ]
+
+
+def test_the_first_round_prices_only_champion_from_this_weeks_draws_and_a_simulated_final(settings, league_db, sources):
+    start_the_playoffs(league_db, FINAL_RECORDS, playoff_bracket())
+    settings = replace(settings, week=14)
+    # Roster 1 is sure to beat roster 4; rosters 2 and 3 are even.
+    rng = np.random.default_rng(14)
+    draws = {1: np.full(N_SIMS, 150.0), 2: rng.normal(100.0, 15.0, N_SIMS), 3: rng.normal(100.0, 15.0, N_SIMS)}
+    write_simulation(settings, draws | {4: np.full(N_SIMS, 50.0)}, "2026w14-20261208T120000")
+
+    summary = run_playoffs(settings, run_id="2026w14-20261208T140000").summary
+
+    assert summary["future_weeks"] == [15]
+    assert sources["sleeper"].weeks == [15]
+    champion = probabilities_by_team(settings, "betting_odds_champion")
+    assert list(champion) == [1, 2, 3]
+    assert sum(champion.values()) == pytest.approx(1.0)
+    for table in ["betting_odds_make_playoffs", "betting_odds_first_place", "betting_odds_last_place"]:
+        assert read_table(settings, table) == []
+    assert position_probabilities(settings) == pytest.approx(np.eye(4))
+    [row] = standings_rows(settings)
+    positions, champions = markets.decode_standings(row["standings"], N_SIMS, 4)
+    assert (positions == [1, 2, 3, 4]).all()
+    assert champion == pytest.approx({team_id: (champions == team_id - 1).mean() for team_id in [1, 2, 3]})
+
+
+def test_the_final_plays_last_weeks_round_at_its_actual_points(settings, league_db, sources):
+    start_the_playoffs(league_db, FINAL_RECORDS, playoff_bracket(final=(1, 3)))
+    for roster_id, points in {1: 120.0, 4: 100.0, 2: 90.0, 3: 110.0}.items():
+        league_db.execute(
+            "INSERT INTO matchups (matchup_id, league_id, week, roster_id, points) VALUES (?, ?, 14, ?, ?)",
+            (f"14_{roster_id}", LEAGUE_ID, roster_id, points),
+        )
+    league_db.commit()
+    settings = replace(settings, week=15)
+    write_simulation(settings, {1: np.full(N_SIMS, 90.0), 3: np.full(N_SIMS, 100.0)}, "2026w15-20261215T120000")
+
+    summary = run_playoffs(settings, run_id="2026w15-20261215T140000").summary
+
+    assert summary["future_weeks"] == []
+    assert sources["sleeper"].weeks == []
+    # Roster 3 outscores roster 1 in every sim of the final, so the title is settled and has no price.
+    assert read_table(settings, "betting_odds_champion") == []
+    assert summary["champion"][0] == {"owner": "owner3", "probability": 1.0}
+
+
+def test_a_bracket_the_final_standings_do_not_seed_is_refused(settings, league_db):
+    start_the_playoffs(league_db, {**FINAL_RECORDS, 3: (2, 11), 4: (6, 7)}, playoff_bracket())
+
+    with pytest.raises(RuntimeError, match="round 1: the standings and results pair"):
+        run_playoffs(replace(settings, week=14))
+
+    assert "betting_odds_champion" not in odds_tables(settings)
+
+
+def test_the_playoffs_need_the_whole_regular_season_in_the_records(settings, league_db):
+    start_the_playoffs(league_db, {**FINAL_RECORDS, 4: (2, 10)}, playoff_bracket())
+
+    with pytest.raises(RuntimeError, match="rosters show 12, 13 games played, not 13"):
+        run_playoffs(replace(settings, week=14))
 
 
 @pytest.mark.parametrize(

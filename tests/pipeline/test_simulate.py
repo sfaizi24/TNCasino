@@ -10,6 +10,7 @@ from pipeline.db import connect
 from pipeline.runner import StepContext, StepResult
 from pipeline.settings import Settings
 from pipeline.steps import league, simulate
+from tests.pipeline.test_bracket import sleeper_bracket
 
 FIXTURES = Path(__file__).parent / "fixtures" / "simulate"
 RUN_ID = "2026w04-20260929T140000"
@@ -75,6 +76,7 @@ def write_league(
     matchups: list[tuple[int, int | None]] = (),
     records: list[tuple[int, int, int, int]] = RECORDS,
     schedule: list[tuple] = SCHEDULE,
+    bracket: list[dict] = (),
 ) -> None:
     conn = connect(settings, "league")
     conn.execute(
@@ -93,7 +95,8 @@ def write_league(
     conn.executemany(
         "INSERT INTO rosters VALUES (?, ?, ?, ?, ?)", [(settings.league_id, *record) for record in records]
     )
-    conn.executescript(league.SCHEDULE_TABLE)
+    conn.executescript(league.SCHEDULE_TABLE + league.BRACKET_TABLE)
+    league.insert_rows(conn, "winners_bracket", [league.bracket_row(settings.league_id, game) for game in bracket])
     conn.executemany(
         "INSERT INTO nfl_schedules (season, week, team, opponent, is_home, is_bye, game_date, updated_at) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, '')",
@@ -222,16 +225,21 @@ def test_simulate_summarises_each_team(settings):
         assert team["p10"] < team["p50"] < team["p90"]
 
 
-def test_playoff_weeks_simulate_only_rosters_with_a_matchup(tmp_path):
-    settings = Settings(season=2026, week=15, league_id="L2026", n_sims=500, data_dir=tmp_path)
-    write_league(settings, matchups=[(1, 1), (2, None), (3, 1), (4, None)])
-    write_lineups(settings, [1, 2, 3, 4])
+def test_a_playoff_week_simulates_only_the_teams_still_alive_for_the_title(tmp_path):
+    settings = Settings(season=2026, week=16, league_id="L2026", n_sims=500, data_dir=tmp_path)
+    # Sleeper pairs all twelve rosters, the game for fifth place and the consolation games among them.
+    matchups = [(roster_id, (roster_id + 1) // 2) for roster_id in range(1, 13)]
+    records = [(roster_id, 7, 7, 0) for roster_id in range(1, 13)]
+    write_league(settings, matchups, records, bracket=sleeper_bracket(decided=[1, 2, 3, 4]))
+    write_lineups(settings, list(range(1, 13)))
 
     summary = run_simulate(settings).summary
 
-    draws = pd.read_parquet(settings.data_dir / f"sims/2026/wk15/{RUN_ID}.parquet")
-    assert sorted(draws["roster_id"].unique()) == [1, 3]
-    assert sorted(team["owner"] for team in summary["teams"]) == ["owner1", "owner3"]
+    draws = pd.read_parquet(settings.data_dir / f"sims/2026/wk16/{RUN_ID}.parquet")
+    assert sorted(draws["roster_id"].unique()) == [1, 2, 5, 6]
+    assert sorted(team["owner"] for team in summary["teams"]) == ["owner1", "owner2", "owner5", "owner6"]
+    # Sleeper's records stop at the regular season's fourteen games; week 15 is final once the bracket sets week 16.
+    assert summary["standings_through_week"] == 15
 
 
 def test_a_week_without_lineups_fails(settings):

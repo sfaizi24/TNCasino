@@ -2,7 +2,7 @@
 stops before publish. It writes nothing, and reads every odds table at the run publish would upload."""
 
 import sqlite3
-from collections import Counter, defaultdict
+from collections import Counter
 from dataclasses import dataclass
 from itertools import permutations, product
 from pathlib import Path
@@ -10,6 +10,7 @@ from pathlib import Path
 import pyarrow.parquet as pq
 
 from pipeline import markets
+from pipeline.bracket import week_pairs
 from pipeline.runner import StepContext, StepFailed, StepResult
 from pipeline.steps.league import LeagueSettings, load_league_settings
 
@@ -28,7 +29,7 @@ WEEKLY_ODDS_TABLES = [
     "team_distribution_curves",
     "team_matchup_margin_curves",
 ]
-# The playoffs step's futures, which end when the playoffs start. First place, last place and champion are empty
+# The playoffs step's futures; in the playoffs only champion is left. First place, last place and champion are empty
 # when every sim decides them the same way, so the standings matrix, written on every run, is what shows the step
 # has run.
 FUTURES_TABLES = [
@@ -106,6 +107,7 @@ class Week:
     owners: dict[int, str]  # every roster of the league, named as the lineups step names them
     user_names: set[str]  # the names Flask can map back to a roster
     rows: dict[str, list[sqlite3.Row]]  # the week's rows by table; each odds table at its latest run
+    pairs: list[tuple[int, int]]  # the games the odds must price, as pipeline.bracket.week_pairs reads them
 
     @property
     def is_playoffs(self) -> bool:
@@ -113,22 +115,18 @@ class Week:
 
     @property
     def teams_in_play(self) -> set[int]:
-        """The rosters the odds must price: the week's matchups (in the playoffs only the teams with a game), or
-        every roster while league.db has no matchups for the week."""
+        """The rosters the odds must price: in the playoffs the teams in the round's title games, otherwise the
+        week's matchups, or every roster while league.db has no matchups for the week."""
+        if self.is_playoffs:
+            return {roster_id for pair in self.pairs for roster_id in pair}
         matchups = self.rows["matchups"]
         if not matchups:
             return set(self.owners)
-        if self.is_playoffs:
-            return {row["roster_id"] for row in matchups if row["matchup_id_number"] is not None}
         return {row["roster_id"] for row in matchups}
 
     @property
     def league_pairs(self) -> set[tuple[int, int]]:
-        rosters_by_game = defaultdict(list)
-        for row in self.rows["matchups"]:
-            if row["matchup_id_number"] is not None:
-                rosters_by_game[row["matchup_id_number"]].append(row["roster_id"])
-        return {tuple(sorted(rosters)) for rosters in rosters_by_game.values() if len(rosters) == 2}
+        return set(self.pairs)
 
 
 def run(ctx: StepContext) -> StepResult:
@@ -175,6 +173,7 @@ def load_week(ctx: StepContext) -> Week:
         owners={row["roster_id"]: row["display_name"] or row["username"] or "Unknown" for row in rosters},
         user_names=user_names | {"Unknown"},
         rows=rows,
+        pairs=week_pairs(league, settings.league_id, settings.week),
     )
 
 
@@ -323,8 +322,6 @@ def frozen_tables(week: Week) -> tuple[str, str]:
     empty = [table for table in REQUIRED_TABLES if not week.rows[table]]
     if empty:
         return "fail", f"no rows for week {week.number} in {listing(empty)}"
-    if week.is_playoffs:
-        return "ok", f"{len(REQUIRED_TABLES)} tables have rows for week {week.number}; futures end at the playoffs"
     if not week.rows[STANDINGS_TABLE]:
         return "warn", f"no standings for week {week.number} in {STANDINGS_TABLE}; has the playoffs step run?"
     offered = sum(1 for table in FUTURES_TABLES if week.rows[table])
@@ -333,8 +330,6 @@ def frozen_tables(week: Week) -> tuple[str, str]:
 
 def standings_matrix(week: Week) -> tuple[str, str]:
     """Futures parlays are priced on the simulated seasons the futures were priced from, stored once per run."""
-    if week.is_playoffs:
-        return "ok", f"no futures in week {week.number}, so no standings matrix is needed"
     priced = week.rows[STANDINGS_TABLE]
     if not priced:
         return "ok", f"no futures priced for week {week.number}"
