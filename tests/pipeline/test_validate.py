@@ -352,7 +352,7 @@ def test_every_futures_market_offered_is_counted(settings):
     result = run_validate(settings)
 
     details = {check["name"]: check["detail"] for check in result.summary["checks"]}
-    assert details["frozen_tables"] == "9 tables have rows for week 4; 4 futures markets offered"
+    assert details["frozen_tables"] == "7 tables have rows for week 4; 4 futures markets offered"
 
 
 def test_empty_futures_markets_are_fine_once_the_standings_are_written(tmp_path):
@@ -366,7 +366,7 @@ def test_empty_futures_markets_are_fine_once_the_standings_are_written(tmp_path)
 
     assert statuses(result)["frozen_tables"] == "ok"
     details = {check["name"]: check["detail"] for check in result.summary["checks"]}
-    assert details["frozen_tables"] == "9 tables have rows for week 4; 0 futures markets offered"
+    assert details["frozen_tables"] == "7 tables have rows for week 4; 0 futures markets offered"
 
 
 def test_the_standings_matrix_of_the_futures_run_must_decode(settings):
@@ -415,10 +415,22 @@ def test_a_playoff_week_expects_odds_only_for_the_teams_still_alive_for_the_titl
     assert result.summary["n_ok"] == 13
     details = {check["name"]: check["detail"] for check in result.summary["checks"]}
     assert details["matchup_consistency"] == "1 games and 2 team O/U lines match league.db"
-    assert details["scorer_markets"] == "highest and lowest scorer price the 2 teams in play"
+    assert details["scorer_markets"] == "highest and lowest scorer are not offered for 2 teams"
     assert details["lineup_slots"] == "4 rosters fill all 3 slots"
-    assert details["frozen_tables"] == "9 tables have rows for week 4; 1 futures markets offered"
+    assert details["frozen_tables"] == "7 tables have rows for week 4; 1 futures markets offered"
     assert details["standings_matrix"] == f"run {SIMULATION_RUN_ID}'s standings hold 1000 sims x 4 teams"
+
+
+def test_scorer_odds_left_over_for_the_final_fail(tmp_path):
+    settings = build_final(tmp_path)
+    execute(
+        settings,
+        "odds",
+        "INSERT INTO betting_odds_highest_scorer (run_id, week, season, team_id, owner, probability) "
+        f"VALUES ('{SIMULATION_RUN_ID}', 4, 2026, 1, 'alice', 0.5)",
+    )
+
+    assert failed_checks(settings) == {"scorer_markets": "priced for only 2 teams in play: betting_odds_highest_scorer"}
 
 
 def test_a_playoff_week_still_needs_the_champion_run_standings(tmp_path):

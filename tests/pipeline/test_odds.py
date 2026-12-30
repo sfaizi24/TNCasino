@@ -260,6 +260,22 @@ def test_every_team_sharing_the_top_or_bottom_score_counts_the_sim(settings):
     ]
 
 
+def test_two_teams_get_no_scorer_markets_and_a_rerun_clears_old_ones(settings, monkeypatch):
+    draws = head_to_head_draws()
+    write_week(settings, {1: draws[1], 2: draws[2]}, matchups=[(1, 1), (2, 1)])
+    with monkeypatch.context() as patch:
+        patch.setattr(odds.markets, "MIN_SCORER_TEAMS", 2)
+        run_odds(settings)
+    assert len(read_rows(settings, "betting_odds_highest_scorer", "team_id")) == 2
+
+    result = run_odds(settings)
+
+    assert read_rows(settings, "betting_odds_highest_scorer", "team_id") == []
+    assert read_rows(settings, "betting_odds_lowest_scorer", "team_id") == []
+    assert len(read_rows(settings, "betting_odds_matchup_ml", "matchup")) == 1
+    assert result.summary["highest"] == []
+
+
 def test_a_side_that_never_wins_keeps_its_row_without_a_price(settings):
     # Roster 2 scores 100 in every sim; roster 1 beats it in 900 and ties the other 100.
     write_week(

@@ -89,7 +89,7 @@ The `validate` step runs after `odds` and `playoffs` and before `publish`, and w
 | `probabilities` | a probability in the odds, futures, standings or margin-curve tables is NULL or outside [0, 1] |
 | `moneyline_sums` | a moneyline's two win probabilities and `ties / n_sims` do not sum to 1 within 1e-6 |
 | `matchup_consistency` | the priced games differ from league.db's, a team in play has other than one moneyline, or the team O/U lines miss a team in play or price a team without a game |
-| `scorer_markets` | the highest or lowest scorer market misses a team in play or prices a team without a game |
+| `scorer_markets` | the highest or lowest scorer market misses a team in play or prices a team without a game, or has rows with fewer than three teams in play |
 | `curves` | a team in play has no distribution curve (or a team without a game has one), or an ordered pair of teams in play has no margin curve |
 | `simulation_draws` | the week has no simulation run, or its Parquet file is missing or does not hold `n_sims × n_teams` rows |
 | `odds_run` | the odds were priced from an older simulation than the week's latest |

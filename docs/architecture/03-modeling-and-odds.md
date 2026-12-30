@@ -137,7 +137,7 @@ The playoffs step prices the futures through these rules ([§6](#6-playoff-odds)
 | **Moneyline** | `betting_odds_matchup_ml` | P(team1 > team2) across paired simulations; ties tracked separately |
 | **Team over/under** | `betting_odds_team_ou` | Line = the team's simulated **median** rounded to cents, so over/under are ≈50/50 and paid at `EVEN` |
 | **Matchup over/under** | `betting_odds_matchup_ou` | Line = median of the combined score, rounded to cents. Published, not yet offered. |
-| **Highest / lowest scorer** | `betting_odds_highest_scorer`, `_lowest_scorer` | Share of simulations in which each team has the max/min score (ties credit every tied team) |
+| **Highest / lowest scorer** | `betting_odds_highest_scorer`, `_lowest_scorer` | Share of simulations in which each team has the max/min score (ties credit every tied team); not priced with fewer than three teams in play |
 | **Make playoffs** | `betting_odds_make_playoffs` | The `playoffs` step: YES = P(finishing in the top `playoff_teams`), NO = 1 − YES, each with its own fair odds, for every team; a side at exactly 0 or 1 has NULL odds. Offered in the app as the `make_playoffs` market |
 | **First place**, **Last place**, **Champion** | `betting_odds_first_place`, `betting_odds_last_place`, `betting_odds_champion` | The `playoffs` step: P(first in the standings), P(last in them) and P(winning the bracket) |
 
