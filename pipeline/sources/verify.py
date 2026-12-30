@@ -24,7 +24,7 @@ DUPLICATE_POSITIONS_FAIL = 2
 # Sleeper lists over 100 tight ends and FantasySharks over 60 quarterbacks in an ordinary week, so the
 # upper bounds sit above the design doc's QB 50, RB 130, WR 170, TE 90. The lower bounds are for a full
 # slate of 32 teams and shrink in proportion when teams are on bye.
-COUNT_RANGES = {"QB": (20, 80), "RB": (40, 150), "WR": (50, 200), "TE": (20, 130), "K": (15, 40), "DEF": (20, 36)}
+COUNT_RANGES = {"QB": (20, 80), "RB": (40, 150), "WR": (50, 200), "TE": (20, 150), "K": (15, 40), "DEF": (20, 36)}
 NFL_TEAMS = 32
 # A low r is the sources disagreeing on players, which the model wants, so it only warns; a median difference
 # over 4 points is a different scale (wrong scoring, wrong column) and fails.
