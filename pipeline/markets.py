@@ -38,6 +38,10 @@ def spread(scores: np.ndarray, team: int, opponent: int, line: float) -> Outcome
     return Outcome(won=adjusted > scores[:, opponent], pushed=adjusted == scores[:, opponent])
 
 
+# Between two teams the highest scorer is the moneyline and the lowest is its other side, so neither is offered.
+MIN_SCORER_TEAMS = 3
+
+
 def highest_scorer(scores: np.ndarray, team: int) -> Outcome:
     """Every team sharing a sim's top score wins that sim."""
     won = scores[:, team] == scores.max(axis=1)

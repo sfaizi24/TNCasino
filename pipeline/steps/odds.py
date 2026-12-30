@@ -298,6 +298,8 @@ def scorer_odds(
     rule: Callable[[np.ndarray, int], markets.Outcome],
 ) -> list[dict]:
     """Each team's chance in the highest or lowest scorer market that `rule` settles, likeliest first."""
+    if len(roster_ids) < markets.MIN_SCORER_TEAMS:
+        return []
     rows = []
     for team, roster_id in enumerate(roster_ids):
         outcome = rule(scores, team)

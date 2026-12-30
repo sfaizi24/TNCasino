@@ -42,12 +42,10 @@ STANDINGS_TABLE = "standings_probability_matrix"
 RUN_TABLES = [*WEEKLY_ODDS_TABLES, *FUTURES_TABLES, STANDINGS_TABLE]
 SCORER_TABLES = ["betting_odds_highest_scorer", "betting_odds_lowest_scorer"]
 
-# The tables Flask reads for the week, which must have its rows.
+# The tables Flask reads for the week, which must have its rows; scorer_markets checks the scorer tables.
 REQUIRED_TABLES = [
     "betting_odds_matchup_ml",
     "betting_odds_team_ou",
-    "betting_odds_highest_scorer",
-    "betting_odds_lowest_scorer",
     "team_distribution_curves",
     "team_matchup_margin_curves",
     "team_lineups",
@@ -265,6 +263,12 @@ def matchup_consistency(week: Week) -> tuple[str, str]:
 
 def scorer_markets(week: Week) -> tuple[str, str]:
     in_play = week.teams_in_play
+    if len(in_play) < markets.MIN_SCORER_TEAMS:
+        priced_tables = [table for table in SCORER_TABLES if week.rows[table]]
+        if priced_tables:
+            return "fail", f"priced for only {len(in_play)} teams in play: {listing(priced_tables)}"
+        return "ok", f"highest and lowest scorer are not offered for {len(in_play)} teams"
+
     problems = []
     for table in SCORER_TABLES:
         priced = {row["team_id"] for row in week.rows[table]}
